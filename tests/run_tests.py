@@ -18,8 +18,6 @@ def start_helper(d):
 def stop_helper():
     global helper
     if helper: helper.kill(); helper.wait(); helper=None; time.sleep(0.3)
-def set_mouse(down):
-    urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:51777/__mouse",data=json.dumps({"down":down}).encode(),method="POST"))
 def state(d):
     p=d+"/state.json"; return json.load(open(p)) if os.path.exists(p) else None
 INK_ALPHA="""([x0,y0,x1,y1])=>{const c=document.getElementById('ink'),k=c.width/innerWidth;
@@ -88,45 +86,30 @@ async def main():
         s3=state(D); ok("T3b birleşik hâl yedeğe yazıldı", s3 and {"Kalıcı not","Yeni"}<= {x["text"] for x in s3["notes"]}, [x["text"] for x in s3["notes"]])
         await c.close()
 
-        # ---------- T4: bırakma (mouseup) kayboldu -> takılı çizgi ----------
-        c,pg,errs=await newpage()
-        await pg.wait_for_timeout(1500)  # helper bağlı
-        await pick(pg,"pen"); await pg.click("#fab")
-        set_mouse(True)
-        m=pg.mouse; await m.move(300,400); await m.down()
-        for i in range(20): await m.move(300+i*5,400)
-        set_mouse(False)          # kullanıcı tuşu bıraktı ama Lively iletmedi
-        await pg.wait_for_timeout(900)
-        for i in range(40): await m.move(500+i*10,450)   # başka pencerede gezinirken gelen hareketler
-        stray=await pg.evaluate(INK_ALPHA,[500,445,900,455])
-        good=await pg.evaluate(INK_ALPHA,[300,395,390,405])
-        ok("T4 bırakma kaybolsa da tahtaya istenmeyen çizgi çıkmadı", stray==0 and good>5000, (stray,good))
-        await m.up(); set_mouse(True)
-        # yardımcı yoksa: yeni tıklama eski çizgiyi kapatır, geri al tek seferde siler
-        await c.close(); stop_helper()
-        c,pg,errs=await newpage(); await pick(pg,"pen")
+        # ---------- T4: çizerken bırakma kayboldu (Lively'de başka pencere öne gelince) ----------
+        stop_helper()
+        c,pg,errs=await newpage(); await pick(pg,"pen"); await pg.click("#fab")
         m=pg.mouse; await m.move(300,500); await m.down()
-        for i in range(30): await m.move(300+i*10,500)
-        await pg.mouse.click(800,600)   # yeni basış
-        hist=await pg.evaluate("document.querySelectorAll('.icon-btn').length")
-        await pg.click('.icon-btn'); await pg.click('.icon-btn')
-        a=await pg.evaluate(INK_ALPHA,[290,490,600,510])
-        ok("T4b yardımcı yokken: yeni basış eski çizgiyi kapatıyor, geri al siliyor", a==0, a)
+        for i in range(30): await m.move(300+i*10,500)            # bırakma hiç gelmiyor; hareketler gelmeye devam ediyor
+        for i in range(20): await m.move(700+i*20,560)
+        a_before=await pg.evaluate(INK_ALPHA,[700,555,1100,565])
+        await pg.mouse.click(1300,300)                            # kullanıcı masaüstüne dönüp tıklıyor
+        await pg.wait_for_timeout(300)
+        a_after=await pg.evaluate(INK_ALPHA,[290,490,1100,565])
+        ok("T4 bırakma kaybolunca: istenmeyen çizgi bir sonraki tıklamada tamamen siliniyor", a_before>0 and a_after==0, (a_before,a_after))
+        await m.move(400,700); await m.down(); await m.move(600,700,steps=10); await m.up()
+        ok("T4b sonra normal çizim çalışıyor", await pg.evaluate(INK_ALPHA,[400,695,600,705])>5000)
         await c.close()
 
-        # ---------- T5: not sürüklerken bırakma kayboldu ----------
+        # ---------- T5: not sürüklerken bırakma kayboldu -> yeni tıklamada bırakılır ----------
         start_helper(D)
         c,pg,errs=await newpage(); await pg.wait_for_timeout(1500)
         note=pg.locator(".note").first; bb=await note.bounding_box()
-        set_mouse(True)
-        await m.move(bb["x"]+50,bb["y"]+50) if False else None
         m=pg.mouse; await m.move(bb["x"]+50,bb["y"]+50); await m.down(); await m.move(bb["x"]+150,bb["y"]+80,steps=5)
-        set_mouse(False); await pg.wait_for_timeout(900)
+        await pg.mouse.click(1450,120)          # bırakma hiç gelmedi; kullanıcı başka yere tıklıyor
         await m.move(1400,800,steps=10)
         bb2=await note.bounding_box()
-        ok("T5 not, bırakma kaybolunca fareyi takip etmeyi bıraktı", abs(bb2["x"]-(bb["x"]+100))<15, (bb["x"],bb2["x"]))
-        await m.up(); set_mouse(True)
-
+        ok("T5 sürüklerken bırakma kaybolunca not bir sonraki tıklamada eski yerine dönüyor", abs(bb2["x"]-bb["x"])<3, (bb["x"],bb2["x"]))
         # ---------- T6: çift gelen tuşlar ----------
         await pg.mouse.click(bb2["x"]+40,bb2["y"]+bb2["height"]-20)
         await pg.keyboard.press("End")
@@ -159,8 +142,16 @@ async def main():
 
         # ---------- T9: Kilit ekranı görüntüsü gönderildi ----------
         await pg.wait_for_timeout(3500)
-        ok("T9 kilit ekranı görüntüsü helper'a gitti", os.path.exists(D+"/lock.jpg") and os.path.getsize(D+"/lock.jpg")>10000, os.path.getsize(D+"/lock.jpg") if os.path.exists(D+"/lock.jpg") else None)
+        ok("T9 kilit ekranı görüntüsü helper'a ham JPEG olarak gitti", os.path.exists(D+"/lock.jpg") and open(D+"/lock.jpg","rb").read(2)==b"\xff\xd8" and os.path.getsize(D+"/lock.jpg")>10000, os.path.getsize(D+"/lock.jpg") if os.path.exists(D+"/lock.jpg") else None)
 
+        # ---------- T14: başka bir web sitesi yedeği okuyamaz / kilit ekranını değiştiremez ----------
+        ev=await c.new_page(); await ev.goto("about:blank")
+        r=await ev.evaluate("""async()=>{const o={};
+          try{const x=await fetch('http://127.0.0.1:51777/state');o.read=await x.text()}catch(e){o.read='ENGELLENDİ'}
+          try{await fetch('http://127.0.0.1:51777/snapshot',{method:'POST',headers:{'Content-Type':'text/plain'},body:'x'});o.write='?'}catch(e){o.write='ENGELLENDİ'}
+          return o}""")
+        await ev.close()
+        ok("T14 yabancı sayfa yedeği okuyamıyor", r["read"]=="ENGELLENDİ", r)
         # ---------- T10: boşta kaynak kullanımı ----------
         cdp=await c.new_cdp_session(pg); await cdp.send("Performance.enable")
         m1={x["name"]:x["value"] for x in (await cdp.send("Performance.getMetrics"))["metrics"]}

@@ -57,17 +57,23 @@ Masaüstünde boş bir yere sağ tıkla → **Görünüm** → **Masaüstü simg
 
 > Simgeleri tutmak istersen onları sağa taşıyabilirsin; menü butonu sol üstte kalır.
 
-### 6. Yardımcı programı kur (önerilir)
-Bu küçük program üç iş yapar:
-- tahtanın **yedeğini diske** kaydeder (Lively'yi silsen bile çizimler geri gelir),
-- tahtanın son hâlini **kilit ekranı resmi** yapar,
-- çizerken başka bir pencere öne gelirse tahtada **istenmeyen çizgi** oluşmasını engeller.
+### 6. Yardımcı programı kur (isteğe bağlı)
+Duvar kâğıdı bu olmadan da tam çalışır (Adım 4'teki *Disk cache* açıksa çizimler kalıcıdır). Yardımcı program yalnızca şu ikisi için gerekir:
+- tahtanın son hâlini **kilit ekranı resmi** yapmak,
+- tahtanın ek bir **yedeğini diske** kaydetmek (Lively'yi silsen bile çizimler geri gelir).
 
 1. `helper` klasöründeki **`install.cmd`** dosyasına çift tıkla.
    - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: **Ek bilgi** → **Yine de çalıştır**.
+   - Antivirüs uyarı verirse aşağıdaki [Antivirüs uyarısı](#antivirüs-uyarısı) bölümüne bak.
 2. "Kurulum tamam" yazısını gör, pencereyi kapat.
 
 Yönetici izni gerekmez; her Windows açılışında arka planda kendiliğinden başlar.
+
+**Ne yapar, ne yapmaz** (kodu `helper/ChalkboardHelper.ps1`, tek dosya, okunabilir):
+- Yalnızca `127.0.0.1:51777` adresini dinler; internete bağlanmaz, dışarıdan erişilemez.
+- Yalnızca `%LOCALAPPDATA%\ChalkboardWallpaper\data` klasörüne yazar.
+- Klavye/fare okumaz, ekran görüntüsü almaz, başka program indirmez ya da çalıştırmaz.
+- Otomatik başlatma: Başlangıç klasöründe *Chalkboard Wallpaper Helper* kısayolu.
 
 ### 7. Kilit ekranını "Resim" moduna al
 **Ayarlar** → **Kişiselleştirme** → **Kilit ekranı** → *Kilit ekranınızı kişiselleştirin* → **Resim** seç.
@@ -108,7 +114,22 @@ helper/install.cmd / uninstall.cmd
 
 - **Kalıcılık:** Her değişiklik tarayıcının kalıcı deposuna (IndexedDB) kaydedilir. Yardımcı program çalışıyorsa ayrıca `%LOCALAPPDATA%\ChalkboardWallpaper\data\state.json` dosyasına yedeklenir. Açılışta hangisi daha yeniyse o yüklenir; Lively'yi silip yeniden kursan bile çizimler yedekten geri gelir.
 - **Kilit ekranı:** Windows, Win+L'ye basıldığı anı programlara bildirmez ve o anda ekran görüntüsü almaya yetişmek güvenilir değildir. Bu yüzden tahta her değiştiğinde (~2,5 sn sonra) görüntüsü hazırlanır ve kilit ekranı resmi **önceden** güncellenir. Kilitlediğin an kilit ekranında hep tahtanın son hâli olur. Açık pencereler değil, **tahtanın kendisi** görünür.
+- **Takılı hareket:** Lively, fare bırakmayı yalnız masaüstü öndeyken iletir. Çizerken ya da not sürüklerken başka bir pencere öne gelirse, bir sonraki tıklamada o yarım hareket tamamen geri alınır (çizgi silinir, not eski yerine döner).
 - **Güvenlik:** Yardımcı program yalnızca `127.0.0.1:51777` adresini dinler; dışarıdan (ağdan) erişilemez.
+
+## Antivirüs uyarısı
+
+Yardımcı program, arka planda gizli pencereyle çalışan ve Windows açılışında başlayan bir PowerShell betiği. Kaspersky gibi bazı antivirüsler bu yapıyı **davranışa göre** (sezgisel olarak) şüpheli bulabiliyor; kötü amaçlı yazılımlar da aynı yöntemleri kullandığı için.
+
+İlk sürüm bu yüzden daha çok dikkat çekiyordu: VBS ile gizli başlatma, `-ExecutionPolicy Bypass`, fare tuşu durumunu okuyan Windows API'si (`GetAsyncKeyState`, tuş kaydedicilerin de kullandığı API) ve base64 çözüp dosyaya yazma. Şu anki sürümde **bunların hiçbiri yok**.
+
+Yine de uyarı alırsan:
+1. **Antivirüsü kapatma.** Uyarıdaki tespit adını not et.
+2. Dosyayı [VirusTotal](https://www.virustotal.com)'a yükleyip diğer antivirüslerin ne dediğine bakabilirsin.
+3. Kodu okuyup güvendiğine karar verirsen antivirüste yalnızca `%LOCALAPPDATA%\ChalkboardWallpaper` klasörü için istisna ekleyebilir ve yanlış alarmı üreticiye bildirebilirsin.
+4. Ya da **yardımcıyı hiç kurma**: duvar kâğıdı onsuz da çalışır, yalnızca kilit ekranı özelliği olmaz.
+
+Önceki sürüm yarıda engellendiyse kalıntıları temizlemek için: `Win + R` → `shell:startup` → *Chalkboard Wallpaper Helper* kısayolunu sil; `%LOCALAPPDATA%\ChalkboardWallpaper\start-helper.vbs` varsa onu da sil. (Yeni `install.cmd` bunları kendisi de temizler.)
 
 ## Sorun giderme
 

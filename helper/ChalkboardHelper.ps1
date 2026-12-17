@@ -4,6 +4,8 @@
   * Sadece bu bilgisayardan (127.0.0.1:51777) bağlantı kabul eder.
   * Duvar kâğıdının yedeğini diske kaydeder  -> %LOCALAPPDATA%\ChalkboardWallpaper\data\state.json
   * Tahtanın güncel görüntüsünü Windows kilit ekranı resmi yapar.
+  * İnternete bağlanmaz, klavye/fare okumaz, başka program çalıştırmaz.
+  * Kapatmak için: helper\uninstall.cmd (ya da Görev Yöneticisi'nde bu powershell işlemini sonlandır).
 
   Windows PowerShell 5.1 ile çalışır (powershell.exe). PowerShell 7 (pwsh) WinRT desteklemediği için kullanılmaz.
 #>
@@ -44,23 +46,6 @@ try {
     Write-Log "WinRT yüklenemedi, kilit ekranı devre dışı: $($_.Exception.Message)"
 }
 
-# ---------- Fare tuşunun gerçek durumu (takılı kalan çizgileri önlemek için) ----------
-$MouseReady = $false
-try {
-    Add-Type -Namespace Chalkboard -Name Native -MemberDefinition @'
-[DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
-[DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
-'@
-    $MouseReady = $true
-} catch { Write-Log "Fare durumu okunamıyor: $($_.Exception.Message)" }
-
-function Test-LeftButtonDown {
-    # GetAsyncKeyState fiziksel tuşu okur; tuşlar yer değiştirdiyse (solak ayarı) sağ tuşa bak
-    $vk = 0x01
-    if ([Chalkboard.Native]::GetSystemMetrics(23) -ne 0) { $vk = 0x02 }
-    return ([Chalkboard.Native]::GetAsyncKeyState($vk) -band 0x8000) -ne 0
-}
-
 function Wait-Op($op, [Type]$resultType) {
     $task = $script:AsTaskOp.MakeGenericMethod($resultType).Invoke($null, @($op))
     $null = $task.Wait(-1)
@@ -85,12 +70,21 @@ function Set-LockScreenImage([byte[]]$bytes, [string]$ext) {
 }
 
 # ---------- Basit HTTP sunucusu (yönetici izni gerekmez) ----------
+# Yalnızca Lively'nin yerel sayfası (https://<...>.localhost) ve yerel betikler (Origin yok) kabul edilir.
+# Böylece tarayıcıda açık başka bir web sitesi notlarını okuyamaz ya da kilit ekranını değiştiremez.
+function Test-OriginAllowed([string]$origin) {
+    if ([string]::IsNullOrEmpty($origin)) { return $true }
+    return ($origin -match '^https?://([a-z0-9-]+\.)*localhost(:\d+)?$') -or ($origin -match '^http://127\.0\.0\.1(:\d+)?$')
+}
+$script:Origin = ''
 function Send-Response($stream, [int]$code, [string]$status, [byte[]]$body, [string]$type = 'application/json') {
     if ($null -eq $body) { $body = [byte[]]@() }
+    $cors = ''
+    if ($script:Origin -and (Test-OriginAllowed $script:Origin)) { $cors = "Access-Control-Allow-Origin: $($script:Origin)`r`nVary: Origin`r`n" }
     $head = "HTTP/1.1 $code $status`r`n" +
             "Content-Type: $type; charset=utf-8`r`n" +
             "Content-Length: $($body.Length)`r`n" +
-            "Access-Control-Allow-Origin: *`r`n" +
+            $cors +
             "Access-Control-Allow-Methods: GET, POST, OPTIONS`r`n" +
             "Access-Control-Allow-Headers: Content-Type`r`n" +
             "Access-Control-Allow-Private-Network: true`r`n" +
@@ -125,8 +119,14 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
     $parts = $lines[0] -split ' '
     $method = $parts[0]; $path = ($parts[1] -split '\?')[0]
     $contentLength = 0
+    $script:Origin = ''
     foreach ($l in $lines[1..($lines.Count - 1)]) {
         if ($l -match '^(?i)content-length:\s*(\d+)') { $contentLength = [int]$Matches[1] }
+        elseif ($l -match '^(?i)origin:\s*(\S+)') { $script:Origin = $Matches[1] }
+    }
+    if (-not (Test-OriginAllowed $script:Origin)) {
+        Write-Log "Reddedildi (izinsiz kaynak): $($script:Origin)"
+        Send-Response $stream 403 'Forbidden' (Json '{"ok":false}'); return
     }
     if ($contentLength -gt 80MB) { Send-Response $stream 413 'Too Large' (Json '{"ok":false}'); return }
 
@@ -150,12 +150,6 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
         '^GET /ping$' {
             Send-Response $stream 200 'OK' (Json ('{"ok":true,"lockscreen":' + $LockScreenReady.ToString().ToLower() + '}')); break
         }
-        '^GET /mouse$' {
-            # Bilinmiyorsa "down" alanı gönderilmez; sayfa yalnız kesin "false" görünce çizgiyi bitirir
-            if ($MouseReady) { $d = (Test-LeftButtonDown).ToString().ToLower(); Send-Response $stream 200 'OK' (Json "{`"down`":$d}") }
-            else { Send-Response $stream 200 'OK' (Json '{}') }
-            break
-        }
         '^GET /state$' {
             if (Test-Path $StateFile) { Send-Response $stream 200 'OK' ([IO.File]::ReadAllBytes($StateFile)) }
             else { Send-Response $stream 404 'Not Found' (Json '{}') }
@@ -169,14 +163,21 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
             Send-Response $stream 200 'OK' (Json '{"ok":true}'); break
         }
         '^POST /snapshot$' {
-            $text = [Text.Encoding]::ASCII.GetString($body)
-            if ($text -match '^data:image/(png|jpeg);base64,') {
-                $ext = if ($Matches[1] -eq 'png') { 'png' } else { 'jpg' }
-                $script:PendingSnapshot = @{ Bytes = [Convert]::FromBase64String($text.Substring($text.IndexOf(',') + 1)); Ext = $ext }
+            # Gövde: ham JPEG ya da PNG resmi (dosya imzasına bakılır)
+            $ext = $null
+            if ($body.Length -gt 8 -and $body[0] -eq 0xFF -and $body[1] -eq 0xD8) { $ext = 'jpg' }
+            elseif ($body.Length -gt 8 -and $body[0] -eq 0x89 -and $body[1] -eq 0x50 -and $body[2] -eq 0x4E -and $body[3] -eq 0x47) { $ext = 'png' }
+            if ($ext) {
+                $script:PendingSnapshot = @{ Bytes = $body; Ext = $ext }
                 $script:PendingSince = Get-Date
                 Send-Response $stream 200 'OK' (Json '{"ok":true}')
             } else { Send-Response $stream 400 'Bad Request' (Json '{"ok":false}') }
             break
+        }
+        '^POST /quit$' {
+            # Kurulum/kaldırma betiği eski kopyayı bu yolla kapatır
+            Send-Response $stream 200 'OK' (Json '{"ok":true}')
+            $script:Quit = $true; break
         }
         default { Send-Response $stream 404 'Not Found' (Json '{"ok":false}') }
     }
@@ -186,7 +187,8 @@ $listener = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback,
 try { $listener.Start() } catch { Write-Log "Port $Port açılamadı: $($_.Exception.Message)"; exit 1 }
 Write-Log "Başladı (port $Port, kilit ekranı: $LockScreenReady)"
 
-while ($true) {
+$script:Quit = $false
+while (-not $script:Quit) {
     try {
         if ($listener.Pending()) {
             $client = $listener.AcceptTcpClient()
@@ -202,3 +204,5 @@ while ($true) {
         }
     } catch { Write-Log "Döngü hatası: $($_.Exception.Message)"; Start-Sleep -Seconds 1 }
 }
+$listener.Stop()
+Write-Log 'Kapatıldı'

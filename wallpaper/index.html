@@ -307,7 +307,7 @@ function startStroke(p, e) {
   const tool = S.tool;
   const cfg = tool === 'eraser' ? {size: S.eraser.size, color: '#000'} : S[tool];
   stroke = {tool, color: cfg.color, size: cfg.size, last: p, mid: p, x0: p.x, y0: p.y, x1: p.x, y1: p.y};
-  beginGesture('stroke', endStroke);
+  beginGesture('stroke', endStroke, cancelStroke);
   if (tool === 'pen') {
     ictx.fillStyle = cfg.color; ictx.beginPath(); ictx.arc(p.x, p.y, cfg.size / 2, 0, Math.PI * 2); ictx.fill();
   } else if (tool === 'chalk') {
@@ -350,33 +350,31 @@ function endStroke() {
    Takılı kalan hareket koruması
    Lively, fare bırakma (mouseup) olayını yalnızca masaüstü öndeyken
    iletir. Çizerken başka bir pencere öne gelirse bırakma kaybolur ve
-   fare hareketleri (Lively bunları hep iletir) tahtaya çizmeye devam
-   ederdi. Burada: (1) yeni bir basışta eski hareket kapatılır,
-   (2) yardımcı program varsa farenin gerçekten basılı olup olmadığı
-   sorulur; bırakılmışsa hareket bitirilir.
+   sonraki fare hareketleri istenmeden çizmeye/sürüklemeye devam eder.
+   Hareket sürerken yeni bir basış gelmesi bunun tek işaretidir: o zaman
+   yarım kalan hareket tamamen geri alınır (çizgi silinir, not eski
+   yerine döner) ve bu tıklama yalnızca bunu yapar.
    --------------------------------------------------------- */
-let gesture = null, guardT = 0;
-function beginGesture(kind, finish) {
+let gesture = null;
+function beginGesture(kind, finish, cancel) {
   if (gesture) endGesture();
-  gesture = {kind, finish, started: performance.now()};
-  startMouseGuard();
+  gesture = {kind, finish, cancel};
 }
 function endGesture() {
   const g = gesture; gesture = null;
   if (g) g.finish();
 }
-function startMouseGuard() {
-  if (!helperOK || guardT) return;
-  const tick = async () => {
-    guardT = 0;
-    const g = gesture; if (!g) return;
-    try {
-      const j = await (await fetchT(HELPER + '/mouse', 1000)).json();
-      if (gesture === g && j.down === false && performance.now() - g.started > 250) { endGesture(); return; }
-    } catch (_) {}
-    if (gesture) guardT = setTimeout(tick, 300);
-  };
-  guardT = setTimeout(tick, 300);
+function cancelGesture() {
+  const g = gesture; gesture = null;
+  if (g) (g.cancel || g.finish)();
+}
+function cancelStroke() {
+  if (!stroke) return;
+  stroke = null;
+  ictx.save(); ictx.setTransform(1, 0, 0, 1, 0, 0);
+  ictx.globalCompositeOperation = 'copy'; ictx.drawImage(pre, 0, 0);
+  ictx.restore();
+  markInk(); touch();
 }
 
 // Tebeşir: tanecikli, kenarları pürüzlü çizgi
@@ -403,7 +401,7 @@ function chalkSegment(x0, y0, x1, y1, size, color) {
 surface.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   e.preventDefault();
-  if (gesture) endGesture();          // bırakması kaybolmuş eski hareketi kapat
+  if (gesture) { cancelGesture(); return; }   // bırakması kaybolmuş hareketi geri al
   if (closeTransient()) return;
   if (!S.tool) { closeMenu(); return; }
   const p = {x: e.clientX, y: e.clientY};
@@ -554,7 +552,7 @@ function bindItem(el, item, kind) {
     if (e.button !== 0) return;
     if (kind === 'note' && el.classList.contains('editing')) return;   // yazarken imleç serbest
     e.preventDefault();
-    if (gesture) endGesture();
+    if (gesture) { cancelGesture(); return; }  // bırakması kaybolmuş hareketi geri al
     const hadCtx = !ctxEl.hidden; closeCtx();
     const ae = document.activeElement; if (ae && ae.isContentEditable) ae.blur();
     try { el.setPointerCapture(e.pointerId); } catch (_) {}
@@ -586,7 +584,15 @@ function bindItem(el, item, kind) {
       } else { touch(false); }
     };
     const guardFinish = () => up({type: 'guard'});
-    beginGesture('item', guardFinish);
+    const guardCancel = () => {
+      if (done) return; done = true;
+      clearTimeout(timer);
+      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+      el.classList.remove('holding', 'dragging');
+      el.style.left = ox + 'px'; el.style.top = oy + 'px';
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    beginGesture('item', guardFinish, guardCancel);
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   });
 }
@@ -916,8 +922,8 @@ function composite() {
 async function sendSnapshot() {
   if (!helperOK) return;
   try {
-    const url = composite().toDataURL('image/jpeg', 0.92);
-    await fetch(HELPER + '/snapshot', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: url});
+    const jpg = await new Promise(res => composite().toBlob(res, 'image/jpeg', 0.92));
+    await fetch(HELPER + '/snapshot', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: jpg});
   } catch (_) { helperOK = false; }
 }
 window.__chalkboard = {composite, state: S};   // test/hata ayıklama için
