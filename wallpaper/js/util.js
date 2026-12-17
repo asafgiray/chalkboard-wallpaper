@@ -1,0 +1,93 @@
+// Küçük yardımcılar
+
+export const $ = (s, root = document) => root.querySelector(s);
+export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+
+// Güvenli öğe oluşturucu: metin her zaman textContent ile verilir (HTML enjeksiyonu yok)
+export function h(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k === 'html') e.innerHTML = v;          // yalnız sabit simge SVG'leri için kullanılır
+    else if (k === 'style') Object.assign(e.style, v);
+    else if (k === 'vars') for (const [n, val] of Object.entries(v)) e.style.setProperty(n, val);
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'dataset') Object.assign(e.dataset, v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null) e.append(c);
+  return e;
+}
+
+export const uid = () => {
+  const a = new Uint8Array(8); crypto.getRandomValues(a);
+  return [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+};
+export const rand = (a, b) => a + Math.random() * (b - a);
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export const num = (v, d, a = -1e7, b = 1e7) => (typeof v === 'number' && Number.isFinite(v)) ? clamp(v, a, b) : d;
+export const str = (v, max, d = '') => (typeof v === 'string' ? v.slice(0, max) : d);
+export const isColor = c => typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c);
+export const color = (c, d) => (isColor(c) ? c : d);
+export const oneOf = (v, list, d) => (list.includes(v) ? v : d);
+
+export function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+export function debounce(fn, ms) {
+  let t = 0;
+  const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+  d.cancel = () => clearTimeout(t);
+  d.flush = (...a) => { clearTimeout(t); return fn(...a); };
+  return d;
+}
+
+// Kare başına en fazla bir kez çalıştır
+export function perFrame(fn) {
+  let queued = false;
+  return () => {
+    if (queued) return; queued = true;
+    requestAnimationFrame(() => { queued = false; fn(); });
+  };
+}
+
+export async function fetchT(url, ms, opts = {}) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, {...opts, signal: ac.signal, cache: 'no-store'}); }
+  finally { clearTimeout(t); }
+}
+
+export const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
+
+export function canvas(w, h) {
+  const c = document.createElement('canvas'); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0); return c;
+}
+
+// Metni verilen genişliğe sar (tuval çizimi için)
+export function wrapLines(x, text, maxW) {
+  const out = [];
+  String(text || '').split('\n').forEach(par => {
+    let line = '';
+    for (const word of par.split(/(\s+)/)) {
+      const test = line + word;
+      if (x.measureText(test).width <= maxW) { line = test; continue; }
+      if (line.trim()) { out.push(line.trimEnd()); line = word.trimStart(); }
+      else line = word;
+      while (x.measureText(line).width > maxW && line.length > 1) {   // tek başına çok uzun kelime
+        let i = line.length;
+        while (i > 1 && x.measureText(line.slice(0, i)).width > maxW) i--;
+        out.push(line.slice(0, i)); line = line.slice(i);
+      }
+    }
+    out.push(line.trimEnd());
+  });
+  return out;
+}

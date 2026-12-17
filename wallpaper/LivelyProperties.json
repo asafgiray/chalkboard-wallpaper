@@ -1,0 +1,9 @@
+{
+  "gif": {
+    "type": "folderDropdown",
+    "value": "",
+    "text": "Hareketli GIF (saydam)",
+    "filter": "*.gif|*.webp|*.png",
+    "folder": "media"
+  }
+}

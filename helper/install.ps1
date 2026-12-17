@@ -2,7 +2,7 @@
 # Yönetici izni gerekmez. Ne yaptığı:
 #   1) ChalkboardHelper.ps1 dosyasını %LOCALAPPDATA%\ChalkboardWallpaper klasörüne kopyalar
 #   2) Başlangıç klasörüne "Chalkboard Wallpaper Helper" kısayolunu koyar
-#   3) Yardımcıyı şimdi başlatır
+#   3) Duvar kâğıdı eşleşmesini sıfırlar ve yardımcıyı şimdi başlatır
 $ErrorActionPreference = 'Stop'
 $src = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dst = Join-Path $env:LOCALAPPDATA 'ChalkboardWallpaper'
@@ -18,6 +18,9 @@ $lnkPath = Join-Path $startup 'Chalkboard Wallpaper Helper.lnk'
 Remove-Item (Join-Path $dst 'start-helper.vbs') -Force -ErrorAction SilentlyContinue
 Remove-Item $lnkPath -Force -ErrorAction SilentlyContinue
 
+# Duvar kâğıdı eşleşmesini sıfırla: yardımcı, bundan sonra ilk bağlanan Chalkboard sayfasıyla eşleşir
+Remove-Item (Join-Path $dst 'data\origin.txt') -Force -ErrorAction SilentlyContinue
+
 $helper = Join-Path $dst 'ChalkboardHelper.ps1'
 Copy-Item (Join-Path $src 'ChalkboardHelper.ps1') $helper -Force
 Unblock-File -Path $helper
@@ -31,7 +34,7 @@ $lnk.TargetPath = $ps
 $lnk.Arguments = $psArgs
 $lnk.WorkingDirectory = $dst
 $lnk.WindowStyle = 7   # simge durumunda
-$lnk.Description = 'Chalkboard Wallpaper: çizim yedegi ve kilit ekrani resmi'
+$lnk.Description = 'Chalkboard Wallpaper: yedek, kilit ekrani, klasorler'
 $lnk.Save()
 
 Start-Process -FilePath $ps -ArgumentList $psArgs -WindowStyle Hidden

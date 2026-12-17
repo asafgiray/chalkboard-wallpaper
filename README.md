@@ -1,26 +1,42 @@
 # Chalkboard Wallpaper 🖍️
 
-Windows masaüstü için **etkileşimli siyah tahta** duvar kâğıdı. Masaüstüne doğrudan tükenmez kalemle yaz, tebeşirle çiz, yapışkan not ve emoji çıkartma yapıştır. Bilgisayarı kapatıp açsan da her şey olduğu gibi kalır. İstersen tahtanın son hâli **kilit ekranında** da görünür.
+Windows masaüstü için **etkileşimli tahta** duvar kâğıdı. Masaüstüne doğrudan kalemle yaz, tebeşirle çiz, başlıklı yapışkan notlar ve emoji çıkartmalar yapıştır, aralarına mıknatıslı oklar çek, sık kullandığın klasörleri tahtaya koy. Bilgisayarı kapatıp açsan da her şey olduğu gibi kalır; iki ekranda da çalışır, kilit ekranında da görünür.
 
 ![Önizleme](docs/preview.jpg)
 
-## Özellikler
+## Sürüm 3'te neler var?
+
+- **Silgi anında siliyor**, takılma yok. Çizim ekran karesine göre toplu yapılıyor, tebeşir hazır grenli damgalarla çiziliyor, resim kodlama ayrı iş parçacığında.
+- **Çift ekran:** tahta iki ekranı birden kaplar; tek ekrana inince hiçbir şey kaymaz ya da kaybolmaz, tüm tahta sığdırılır. Kilit ekranına da tüm tahta gider.
+- **Sürükleme düzeldi:** basılı tutup menü açıldıktan sonra da sürüklenebiliyor; not düzenlenirken başlığından tutup taşınabiliyor.
+- **Çift harf ("bbeenn") düzeltmesi:** Lively'nin tuşları iki kez gönderme sorununu kendiliğinden fark edip düzeltir; gerçek çift harfler ("saat", "14:00") korunur.
+- **Not başlığı:** her notun başlık ve içerik alanı var.
+- **500+ emoji:** üstte en sık kullandığın 12'si, "Daha fazla" ile 8 kategori.
+- **Mıknatıslı oklar** notlar, emojiler ve klasörler arasında.
+- **Arka planlar:** kara tahta, yeşil tahta, koyu kareli, kareli defter, çizgili defter, noktalı defter, mantar pano.
+- **Saydam GIF katmanı** (Lively duraklatınca durur, işlemciyi yormaz).
+- **Klasör kısayolları:** tahtaya kendi klasör simgelerin; dokununca Dosya Gezgini'nde açılır.
+- **Güvenlik:** sıkı içerik güvenlik politikası, yüklenen her verinin doğrulanması, yardımcı programda eşleşme ve DNS rebinding koruması.
+
+## Kullanım
 
 | Araç | Ne yapar | Seçenekler |
 |---|---|---|
-| ✏️ **Tükenmez kalem** | İnce, keskin mürekkep çizgisi | 6 renk + özel renk, 5 kalınlık, geri al |
-| 🖍️ **Tebeşir** | Tanecikli, gerçek tebeşir dokusu | 6 renk + özel renk, 5 kalınlık, geri al |
-| 🗒️ **Yapışkan not** | Kâğıt görünümlü, üstüne yazılabilen not | 6 kâğıt rengi |
-| 😀 **Emoji** | Kâğıttan kesilmiş çıkartma görünümü | 24 emoji |
+| ✏️ **Kalem** | İnce, keskin mürekkep | 6 renk + özel, 5 kalınlık, geri al |
+| 🖍️ **Tebeşir** | Grenli, gerçek tebeşir dokusu | 6 renk + özel, 5 kalınlık, geri al |
 | 🧽 **Silgi** | Kalem ve tebeşir izlerini siler | 4 boyut, geri al, tümünü sil |
+| 🗒️ **Not** | Başlık + içerik, kâğıt görünümü | 6 renk, 3 boyut |
+| 😀 **Emoji** | Kâğıttan kesilmiş çıkartma | 12 sık kullanılan + 500'den fazla |
+| ↗️ **Ok** | Öğeler arasında yapışan ok | 6 renk, 3 kalınlık, düz/kıvrık |
+| ⚙️ **Ayarlar** | Arka plan, klasörler, gelişmiş | GIF, ekran, klavye, yardımcı durumu |
 
-- **Sol üstteki buton** menüyü açar/kapatır. Bir araca dokununca çeşitleri açılır. Aynı araca tekrar dokunursan araç bırakılır (masaüstü normal davranır).
-- Notlar ve emojiler **sürüklenerek** taşınır.
-- Nota/emojiye **basılı tut**: renk veya emoji değiştir, boyut seç, sil.
-- Nota **dokun** → yaz. Dışarı dokununca kaydedilir.
-- Geri almak için kalem, tebeşir ve silgi menüsündeki **↶** butonunu kullan. (`Ctrl + Z` bilerek yok: masaüstünde bu kısayol Windows Gezgini'nin son dosya işlemini geri alır.)
+- **Sol üstteki buton** menüyü açar. Bir araca dokununca seçenekleri açılır; aynı araca tekrar dokununca araç bırakılır (masaüstü normal davranır).
+- Not, emoji ve klasörler **sürüklenerek** taşınır. **Basılı tut**: renk, boyut, emoji değiştir, sil.
+- Notun **başlığına** ya da **içeriğine** dokunarak yaz. Başlıkta `Enter` içeriğe geçer.
+- **Ok:** Ok aracını seç, bir nottan başlayıp diğerine sürükle; yaklaşınca yapışır. Not taşınınca ok da gelir. Oka dokun: renk, kıvrım, yön, sil.
+- Geri almak için menüdeki **↶**. (`Ctrl+Z` bilerek yok: masaüstünde bu kısayol Windows'un son dosya işlemini geri alır.)
 
-![Basılı tutma menüsü](docs/long-press.jpg)
+![Ayarlar](docs/settings.jpg)
 
 ---
 
@@ -28,134 +44,165 @@ Windows masaüstü için **etkileşimli siyah tahta** duvar kâğıdı. Masaüst
 
 ### 1. Lively Wallpaper'ı kur
 Duvar kâğıdını masaüstünün arkasında çalıştıran ücretsiz, açık kaynak program.
-
-- **Microsoft Store** → "Lively Wallpaper" ara → Yükle
-- veya terminalde: `winget install rocksdanister.LivelyWallpaper`
+- **Microsoft Store** → "Lively Wallpaper" → Yükle
+- ya da terminalde: `winget install rocksdanister.LivelyWallpaper`
 
 ### 2. Bu projeyi indir
-Bu sayfada yeşil **Code** → **Download ZIP** → indirdiğin zip'i bir klasöre çıkar (ör. `Belgeler\chalkboard-wallpaper`).
+Bu sayfada **Code** → **Download ZIP** → bir klasöre çıkar.
 
 ### 3. Duvar kâğıdını Lively'ye ekle
-1. Lively'yi aç.
-2. Sol üstteki **+ (Duvar kâğıdı ekle)** butonuna tıkla → **Dosya seç** → `dist\ChalkboardWallpaper.zip` dosyasını seç.
-   *(Zip'i Lively penceresine sürükleyip bırakmak da olur.)*
-3. Kütüphanede çıkan **Chalkboard** kartına tıkla → **Uygula / Set as wallpaper**.
+1. Lively'yi aç → sol üstteki **+** → `dist\ChalkboardWallpaper.zip` dosyasını seç (ya da sürükleyip bırak).
+2. Kütüphanedeki **Chalkboard** kartına tıkla → **Uygula**.
+3. **İki ekranın varsa:** uygularken çıkan ekran seçiminde **Ekranlara yay (Span)** düzenini seç. Bu önemli: "Her ekrana ayrı" seçilirse iki ayrı tahta açılır ve birbirinin kaydının üstüne yazar.
+
+> **Eski sürümden geçiyorsan:** Lively'de yeniden eklenen duvar kâğıdı yeni, boş bir tarayıcı deposu alır. Çizimlerin **yardımcı programın yedeğinden** taşınır: yeni duvar kâğıdını eklemeden önce yardımcının çalıştığından emin ol (eski yardımcı da olur), sonra `install.cmd`'yi yeniden çalıştırıp sürüm 3'e güncelle.
 
 ### 4. Lively ayarları (önemli)
-Lively → **Ayarlar (⚙)** → **Duvar kâğıdı (Wallpaper)** sekmesi:
-
-1. **Duvar kâğıdı girişi (Wallpaper input)** → **Klavye (Keyboard)** seç.
-   *Fare (Mouse)* çizmek için yeterli; notlara **yazı yazmak** için *Klavye* gerekir.
-2. **Web tarayıcısı** bölümünde **Disk önbelleği (Disk cache)** → **Açık**.
-   Bu kapalıyken (varsayılan) Lively duvar kâğıdına her açılışta boş bir tarayıcı deposu verir; çizimler yalnızca yardımcı programın disk yedeğinden geri gelebilir.
-3. **Genel (General)** sekmesinde **Windows ile başlat (Start with Windows)** açık olsun.
+Lively → **Ayarlar (⚙)** → **Duvar kâğıdı (Wallpaper)**:
+1. **Duvar kâğıdı girişi (Wallpaper input)** → **Klavye (Keyboard)**. Çizmek için *Fare* yeter; notlara yazmak için *Klavye* gerekir. Harfler yine de iki kez çıkarsa duvar kâğıdı bunu kendiliğinden düzeltir (Ayarlar → Gelişmiş → *Çift harf düzeltmesi: Açık* ile zorlayabilirsin).
+2. **Web tarayıcısı** → **Disk önbelleği (Disk cache)** → **Açık**. Kapalıyken (varsayılan) Lively her açılışta boş bir depo verir; çizimler yalnız yardımcı programın yedeğinden gelebilir.
+3. **Genel** → **Windows ile başlat** açık olsun.
 
 ### 5. Masaüstü simgelerini gizle
-Simgeler duvar kâğıdının **üstünde** durur; sol üstteki menü butonunu kapatır ve tıklamaları engeller.
+Simgeler duvar kâğıdının **üstünde** durur, menü butonunu kapatır ve tıklamaları engeller. Masaüstünde sağ tık → **Görünüm** → **Masaüstü simgelerini göster** işaretini kaldır. (Klasörlerini tahtaya klasör simgesi olarak ekleyebilirsin.)
 
-Masaüstünde boş bir yere sağ tıkla → **Görünüm** → **Masaüstü simgelerini göster** işaretini kaldır.
+### 6. Yardımcı programı kur (klasörler ve kilit ekranı için)
+Duvar kâğıdı onsuz da çalışır. Yardımcı program şunlar için gerekir:
+- **klasör simgeleri** (web sayfası kendi başına klasör açamaz),
+- tahtanın **kilit ekranı resmi** olması,
+- ek **disk yedeği** (Lively'yi silsen bile tahtan geri gelir).
 
-> Simgeleri tutmak istersen onları sağa taşıyabilirsin; menü butonu sol üstte kalır.
+`helper\install.cmd` dosyasına çift tıkla. "Windows bilgisayarınızı korudu" çıkarsa **Ek bilgi → Yine de çalıştır**. Antivirüs uyarısı için [aşağıya](#antivirüs-uyarısı) bak. Yönetici izni gerekmez.
 
-### 6. Yardımcı programı kur (isteğe bağlı)
-Duvar kâğıdı bu olmadan da tam çalışır (Adım 4'teki *Disk cache* açıksa çizimler kalıcıdır). Yardımcı program yalnızca şu ikisi için gerekir:
-- tahtanın son hâlini **kilit ekranı resmi** yapmak,
-- tahtanın ek bir **yedeğini diske** kaydetmek (Lively'yi silsen bile çizimler geri gelir).
-
-1. `helper` klasöründeki **`install.cmd`** dosyasına çift tıkla.
-   - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: **Ek bilgi** → **Yine de çalıştır**.
-   - Antivirüs uyarı verirse aşağıdaki [Antivirüs uyarısı](#antivirüs-uyarısı) bölümüne bak.
-2. "Kurulum tamam" yazısını gör, pencereyi kapat.
-
-Yönetici izni gerekmez; her Windows açılışında arka planda kendiliğinden başlar.
-
-**Ne yapar, ne yapmaz** (kodu `helper/ChalkboardHelper.ps1`, tek dosya, okunabilir):
-- Yalnızca `127.0.0.1:51777` adresini dinler; internete bağlanmaz, dışarıdan erişilemez.
-- Yalnızca `%LOCALAPPDATA%\ChalkboardWallpaper\data` klasörüne yazar.
-- Klavye/fare okumaz, ekran görüntüsü almaz, başka program indirmez ya da çalıştırmaz.
-- Otomatik başlatma: Başlangıç klasöründe *Chalkboard Wallpaper Helper* kısayolu.
+> Eski yardımcı kuruluysa `install.cmd`'yi **yeniden çalıştır**: sürüm 3'e güncellenir.
 
 ### 7. Kilit ekranını "Resim" moduna al
-**Ayarlar** → **Kişiselleştirme** → **Kilit ekranı** → *Kilit ekranınızı kişiselleştirin* → **Resim** seç.
-("Windows spot ışığı" seçiliyse Windows kendi resimlerini gösterir.)
-
-Aynı sayfada **"Oturum açma ekranında kilit ekranı arka plan resmini göster"** açık olsun.
+**Ayarlar → Kişiselleştirme → Kilit ekranı** → **Resim**. ("Windows spot ışığı" seçiliyse Windows kendi resimlerini gösterir.)
 
 ### 8. Dene
-Tahtaya bir şey çiz, ~5 saniye bekle, sonra **Windows + L**'ye bas. Kilit ekranında tahtanın son hâlini görmelisin.
+Çiz, ~5 sn bekle, **Windows + L**.
 
-![Kilit ekranı görüntüsü](docs/lockscreen.jpg)
+---
+
+## Çift ekran nasıl çalışır?
+
+Tahta, kullandığın en geniş ekran alanı kadar büyük tek bir yüzeydir. Lively'de **Ekranlara yay (Span)** seçiliyken iki ekranı birden kaplar.
+
+- **Laptoptan monitörü çıkarınca** hiçbir şey kaymaz ya da kaybolmaz: tüm tahta tek ekrana sığacak şekilde küçültülür, diğer ekrandaki notlar ve çizimler de görünür. Monitörü takınca her şey 1:1 eski yerine döner.
+- İstersen Ayarlar → Gelişmiş → **Kırpma, 1:1** ile küçültmeyi kapatabilirsin (o zaman yalnız sol kısım görünür, diğerleri kaybolmaz, bekler).
+- **Kilit ekranı:** Windows kilit ekranında her ekrana aynı tek resmi gösterir; ekran başına farklı resim desteklemez. Bu yüzden kilit ekranına, tek ekranda gördüğün düzenin aynısı gider: **iki ekranın içeriği birlikte**, ekrana sığdırılmış.
+
+| İki ekrandayken | Tek ekrana inince (ve kilit ekranında) |
+|---|---|
+| ![](docs/preview.jpg) | ![](docs/single-screen.jpg) |
+
+## Klasör kısayolları
+
+Ayarlar → **Klasör ekle** → Windows'un klasör seçme penceresinden klasörünü seç (Excel çıktıların, uygulamaların…). Tahtada klasör simgesi belirir.
+- **Dokun:** Dosya Gezgini'nde açılır.
+- **Basılı tut:** Aç, adını değiştir, başka klasöre bağla, renk, boyut, sil.
+- Ayarlar'daki **Klasörlerim** listesinden de açıp kaldırabilirsin.
+
+Güvenlik: tahta yalnız senin seçtiğin klasörleri açtırabilir. Yol yardımcı programda saklanır; sayfaya yalnız klasörün adı verilir ve sayfa rastgele bir yol ya da program açtıramaz.
+
+![Klasör menüsü](docs/long-press.jpg)
+
+## Arka planlar ve GIF
+
+Ayarlar → **Arka plan**: kara tahta, yeşil tahta, koyu kareli, kareli defter, çizgili defter, noktalı defter, mantar pano. Açık zeminlerde kalem ve tebeşir renkleri okunur renklere kendiliğinden geçer.
+
+**Saydam GIF** (Ayarlar → Gelişmiş): iki yolla eklenir:
+- Lively'de duvar kâğıdına **sağ tık → Özelleştir → Hareketli GIF → +** (yardımcı program gerekmez), ya da
+- Ayarlar → Gelişmiş → **GIF seç**.
+
+Görünürlük, *Kapla / Sığdır / Döşe* ayarlanır. En fazla 15 MB. Lively duvar kâğıdını duraklattığında (tam ekran uygulama, oyun…) GIF tamamen durur.
+
+![Kareli defter](docs/theme-grid.jpg)
 
 ---
 
 ## Diğer uygulamaları etkiler mi?
 
-Kısa cevap: **hayır**. Lively'nin kaynak koduna ve otomatik testlere göre:
-
-- **Tıklamalar ve tuşlar** duvar kâğıdına yalnızca **masaüstü öndeyken** iletilir. Tarayıcıda, Word'de, oyunda yazarken ya da tıklarken duvar kâğıdı hiçbir şey almaz.
-- Lively girdiyi yalnızca **dinler**, yakalamaz. Fare ve klavye diğer programlarda normal çalışır, gecikme olmaz.
-- **Fare hareketleri** ise varsayılan ayarda başka uygulamalardayken de duvar kâğıdına iletilir. Bu yüzden tahta boştayken çizim katmanını düz bir resim olarak gösterir. Tarayıcı testinde fare hareketi başına maliyet boş bir web sayfasıyla neredeyse aynı çıktı (~0,4 ms). Boşta CPU kullanımı ~%0.
-- Bir uygulama **tam ekran** olduğunda Lively duvar kâğıdını varsayılan olarak duraklatır.
+**Hayır.** Lively'nin kaynak koduna ve otomatik testlere göre:
+- **Tıklamalar ve tuşlar** yalnız **masaüstü öndeyken** duvar kâğıdına gider. Tarayıcıda, Excel'de, oyunda çalışırken duvar kâğıdı hiçbir şey almaz.
+- Lively girdiyi yalnız **dinler**, yakalamaz: diğer programlarda gecikme olmaz.
+- **Fare hareketleri** başka uygulamalardayken de iletilir; bu yüzden tahta boştayken düz resim olarak gösterilir. Testte fare hareketi başına ~0,6 ms, boşta işlemci ~%0.
+- Tam ekran uygulamada Lively duvar kâğıdını duraklatır.
 
 Bilmen gerekenler:
-- Başka bir pencereden masaüstüne geçtiğinde **ilk tıklama** bazen yalnızca masaüstünü öne getirir; ikinci tıklamada çizim başlar.
-- Notlara yazarken tuşlar **Windows masaüstüne de** gider. Simgeler gizliyse sorun olmaz; simgeler görünürken seçili bir simge varsa `Enter` onu açabilir, `Delete` silebilir. Bu yüzden simgeleri gizlemeni öneriyorum (Adım 5).
-- Sağ tık duvar kâğıdına iletilmez; Windows'un masaüstü menüsü açılır. Menüler için **basılı tut**.
+- Başka pencereden masaüstüne geçince **ilk tıklama** bazen yalnız masaüstünü öne getirir.
+- Notlara yazarken tuşlar Windows masaüstüne de gider; simgeler gizliyse sorun olmaz (Adım 5).
+- Sağ tık duvar kâğıdına iletilmez; menüler için **basılı tut**.
+- Çizerken başka bir pencere öne gelirse Lively fareyi bırakmayı iletmez. Bir sonraki tıklamada yarım kalan çizgi silinir, sürüklenen not eski yerine döner.
 
-## Nasıl çalışıyor?
+## Güvenlik
 
-```
-wallpaper/index.html   ← Duvar kâğıdının kendisi (HTML + CSS + JS, tek dosya)
-wallpaper/LivelyInfo.json, thumbnail.jpg
-dist/ChalkboardWallpaper.zip   ← Lively'ye eklenecek paket
-helper/ChalkboardHelper.ps1    ← Yedekleme + kilit ekranı yardımcısı
-helper/install.cmd / uninstall.cmd
-```
+**Duvar kâğıdı (sayfa)**
+- Sıkı içerik güvenlik politikası (CSP): yalnız kendi dosyalarını çalıştırır; satır içi betik, `eval`, form, eklenti yok; dışarıya yalnız bu bilgisayardaki yardımcıya bağlanır.
+- Yüklenen her veri (tarayıcı deposu ya da disk yedeği) doğrulanır: renkler, boyutlar, emoji, dosya yolları, öğe/ok sayısı sınırlı. Metinler her zaman düz metin olarak gösterilir (HTML/betik çalışmaz).
 
-- **Kalıcılık:** Her değişiklik tarayıcının kalıcı deposuna (IndexedDB) kaydedilir. Yardımcı program çalışıyorsa ayrıca `%LOCALAPPDATA%\ChalkboardWallpaper\data\state.json` dosyasına yedeklenir. Açılışta hangisi daha yeniyse o yüklenir; Lively'yi silip yeniden kursan bile çizimler yedekten geri gelir.
-- **Kilit ekranı:** Windows, Win+L'ye basıldığı anı programlara bildirmez ve o anda ekran görüntüsü almaya yetişmek güvenilir değildir. Bu yüzden tahta her değiştiğinde (~2,5 sn sonra) görüntüsü hazırlanır ve kilit ekranı resmi **önceden** güncellenir. Kilitlediğin an kilit ekranında hep tahtanın son hâli olur. Açık pencereler değil, **tahtanın kendisi** görünür.
-- **Takılı hareket:** Lively, fare bırakmayı yalnız masaüstü öndeyken iletir. Çizerken ya da not sürüklerken başka bir pencere öne gelirse, bir sonraki tıklamada o yarım hareket tamamen geri alınır (çizgi silinir, not eski yerine döner).
-- **Güvenlik:** Yardımcı program yalnızca `127.0.0.1:51777` adresini dinler; dışarıdan (ağdan) erişilemez.
+**Yardımcı program**
+- Yalnız `127.0.0.1:51777` dinler; internete bağlanmaz.
+- **Host** başlığı denetlenir (DNS rebinding saldırısına karşı).
+- Tarayıcıdan yalnız Lively'nin yerel sayfası kabul edilir ve **ilk bağlanan sayfayla eşleşilir**: başka bir web sitesi ya da başka bir duvar kâğıdı notlarını okuyamaz, klasör açtıramaz. (Duvar kâğıdını yeniden kurarsan `install.cmd`'yi tekrar çalıştır; eşleşme sıfırlanır.)
+- Sitelerin `<img>`/`<script>` ile gizli istekleri reddedilir; her istek için boyut sınırı vardır; dosya türleri içeriğinden doğrulanır.
+- Klasörler yalnız Windows seçme penceresinden eklenir, yalnız **var olan klasörler** Dosya Gezgini'ne verilir.
+- Klavye/fare okumaz, ekran görüntüsü almaz, base64 çözme / gizli VBS / `ExecutionPolicy Bypass` kullanmaz.
 
 ## Antivirüs uyarısı
 
-Yardımcı program, arka planda gizli pencereyle çalışan ve Windows açılışında başlayan bir PowerShell betiği. Kaspersky gibi bazı antivirüsler bu yapıyı **davranışa göre** (sezgisel olarak) şüpheli bulabiliyor; kötü amaçlı yazılımlar da aynı yöntemleri kullandığı için.
-
-İlk sürüm bu yüzden daha çok dikkat çekiyordu: VBS ile gizli başlatma, `-ExecutionPolicy Bypass`, fare tuşu durumunu okuyan Windows API'si (`GetAsyncKeyState`, tuş kaydedicilerin de kullandığı API) ve base64 çözüp dosyaya yazma. Şu anki sürümde **bunların hiçbiri yok**.
-
-Yine de uyarı alırsan:
-1. **Antivirüsü kapatma.** Uyarıdaki tespit adını not et.
-2. Dosyayı [VirusTotal](https://www.virustotal.com)'a yükleyip diğer antivirüslerin ne dediğine bakabilirsin.
-3. Kodu okuyup güvendiğine karar verirsen antivirüste yalnızca `%LOCALAPPDATA%\ChalkboardWallpaper` klasörü için istisna ekleyebilir ve yanlış alarmı üreticiye bildirebilirsin.
-4. Ya da **yardımcıyı hiç kurma**: duvar kâğıdı onsuz da çalışır, yalnızca kilit ekranı özelliği olmaz.
-
-Önceki sürüm yarıda engellendiyse kalıntıları temizlemek için: `Win + R` → `shell:startup` → *Chalkboard Wallpaper Helper* kısayolunu sil; `%LOCALAPPDATA%\ChalkboardWallpaper\start-helper.vbs` varsa onu da sil. (Yeni `install.cmd` bunları kendisi de temizler.)
+Yardımcı program arka planda gizli pencereyle çalışan ve açılışta başlayan bir PowerShell betiğidir. Bazı antivirüsler (ör. Kaspersky) bu yapıyı **davranışa göre** şüpheli bulabilir. Uyarı alırsan:
+1. **Antivirüsü kapatma.** Tespit adını not et.
+2. Dosyayı [VirusTotal](https://www.virustotal.com)'a yükleyip bakabilirsin.
+3. Kodu okuyup güvenirsen yalnız `%LOCALAPPDATA%\ChalkboardWallpaper` için istisna ekle ve yanlış alarmı üreticiye bildir.
+4. Ya da yardımcıyı kurma: duvar kâğıdı çalışır; klasörler ve kilit ekranı olmaz (GIF Lively'nin Özelleştir panelinden eklenebilir).
 
 ## Sorun giderme
 
 | Sorun | Çözüm |
 |---|---|
-| Tıklayınca çizmiyor | Lively ayarlarında *Wallpaper input* = *Mouse* veya *Keyboard* olmalı. Masaüstünün önünde pencere olmamalı (`Win + D`). |
-| Notlara yazı yazılmıyor | *Wallpaper input* = **Keyboard** yap. Lively'de tuşların iki kez gelmesi bilinen bir sorundur; duvar kâğıdı 25 ms içinde gelen aynı tuşu yok sayarak bunu düzeltir. |
-| Bilgisayarı açınca çizimler gitti | Lively'de **Disk cache**'i aç (Adım 4) ve yardımcı programı kur (Adım 6). |
-| Menü butonu görünmüyor | Masaüstü simgelerini gizle (Adım 5). |
-| Kilit ekranı değişmiyor | Adım 7'yi kontrol et. Sonra `%LOCALAPPDATA%\ChalkboardWallpaper\helper.log` dosyasına bak. Yardımcıyı yeniden başlatmak için `install.cmd`'yi tekrar çalıştır. |
-| Çok monitör | Duvar kâğıdını yalnızca ana ekrana uygula ya da Lively'de **Ekranlara yay (Span)** düzenini seç. Her ekrana ayrı ayrı uygularsan ekranlar aynı kaydı kullandığı için birbirinin üstüne yazar. |
+| Tıklayınca çizmiyor | *Wallpaper input* = *Mouse* ya da *Keyboard*. Önde pencere olmasın (`Win + D`). |
+| Harfler iki kez çıkıyor | Birkaç harf içinde kendiliğinden düzelir. Düzelmezse Ayarlar → Gelişmiş → *Çift harf düzeltmesi: Açık*. Ya da Lively'de *Wallpaper input: Mouse* dene. |
+| Not/emoji sürüklenmiyor | Önce tıklanan yer masaüstü olmalı; ilk tıklama masaüstünü öne getirebilir, tekrar dene. |
+| Bilgisayarı açınca çizimler gitti | Lively'de **Disk cache** aç (Adım 4) ve yardımcıyı kur. |
+| İkinci ekranda tahta yok / ayrı tahta | Lively'de düzeni **Ekranlara yay (Span)** yap. |
+| Klasör açılmıyor | Ayarlar → Gelişmiş → *Yardımcı program* durumuna bak. "Eşleşme hatası" ya da sürüm < 3 ise `install.cmd`'yi yeniden çalıştır. |
+| Kilit ekranı değişmiyor | Adım 7; sonra `%LOCALAPPDATA%\ChalkboardWallpaper\helper.log`. |
+| Menü butonu görünmüyor | Simgeleri gizle (Adım 5) ya da Ayarlar → Gelişmiş → *Menü sağda*. |
 
 ## Kaldırma
-- `helper\uninstall.cmd` → yardımcı programı durdurur ve otomatik başlatmayı kaldırır (çizim yedeğin silinmez).
-- Lively'de başka bir duvar kâğıdı seç ya da Lively'yi kaldır.
+- `helper\uninstall.cmd` → yardımcıyı durdurur ve otomatik başlatmayı kaldırır (yedeğin silinmez).
+- Lively'de başka bir duvar kâğıdı seç.
 
-## Geliştirme
-`wallpaper/index.html` dosyasını herhangi bir tarayıcıda açarak duvar kâğıdını doğrudan deneyebilirsin. Değişiklik yaptıktan sonra paketi yeniden oluştur:
+## Proje yapısı ve geliştirme
 
-```powershell
-Compress-Archive -Path wallpaper\LivelyInfo.json, wallpaper\index.html, wallpaper\thumbnail.jpg -DestinationPath dist\ChalkboardWallpaper.zip -Force
+```
+wallpaper/                 ← Lively'ye giden duvar kâğıdı
+  index.html, css/style.css
+  js/main.js        başlangıç, Lively kancaları
+  js/ink.js         kalem/tebeşir/silgi, geri al, PNG kodlama (Worker)
+  js/items.js       not, emoji, klasör; sürükleme, uzun basma
+  js/arrows.js      mıknatıslı oklar
+  js/world.js       çift ekran (dünya modeli, sığdırma)
+  js/background.js  arka plan temaları, GIF katmanı
+  js/storage.js     IndexedDB + yardımcı ile eşitleme
+  js/composite.js   kilit ekranı görüntüsü
+  js/ui.js          menü, ayarlar, emoji seçici
+  js/dedupe.js      çift harf düzeltmesi
+  js/state.js       veri doğrulama, eski sürümden taşıma
+  LivelyInfo.json, LivelyProperties.json (GIF seçimi), media/
+helper/                    ← yardımcı program (PowerShell 5.1)
+dist/ChalkboardWallpaper.zip
+tests/run_tests.py         ← 60+ otomatik test
 ```
 
-Otomatik testler (Windows gerekmez; yardımcı programın yerine bir taklit sunucu kullanılır):
+Paketi yeniden oluşturmak (PowerShell):
+```powershell
+Compress-Archive -Path wallpaper\* -DestinationPath dist\ChalkboardWallpaper.zip -Force
+```
 
+Testler (Windows gerekmez; yardımcı programın kendisi PowerShell 7 ile çalıştırılır, Windows'a özgü seçme pencereleri ve kilit ekranı hariç):
 ```bash
-pip install playwright && playwright install chromium
-python tests/run_tests.py
+pip install playwright pillow && playwright install chromium
+python tests/run_tests.py          # PWSH=/yol/pwsh  CHROME=/yol/chrome isteğe bağlı
 ```
