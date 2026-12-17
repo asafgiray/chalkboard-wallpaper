@@ -2,7 +2,7 @@
 
 export const HELPER = 'http://127.0.0.1:51777';
 export const HELPER_MIN_VERSION = 4;          // tahtalar, yedek ve dışa aktarma için gereken sürüm
-export const APP_VERSION = '4.0.0';
+export const APP_VERSION = '4.0.1';
 
 export const PALETTES = {
   dark: {
