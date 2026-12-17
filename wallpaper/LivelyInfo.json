@@ -1,0 +1,14 @@
+{
+  "AppVersion": "1.0.0.0",
+  "Title": "Chalkboard",
+  "Thumbnail": "thumbnail.jpg",
+  "Preview": null,
+  "Desc": "Siyah tahta: tükenmez kalem, tebeşir, yapışkan notlar, emoji çıkartmalar ve silgi. Çizimler kalıcıdır.",
+  "Author": "asafgiray",
+  "License": null,
+  "Contact": "https://github.com/asafgiray/chalkboard-wallpaper",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}
