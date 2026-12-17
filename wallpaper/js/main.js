@@ -8,9 +8,12 @@ import * as arrows from './arrows.js';
 import * as ui from './ui.js';
 import * as storage from './storage.js';
 import * as composite from './composite.js';
+import * as history from './history.js';
 import {debounce} from './util.js';
+import {setLang} from './i18n.js';
 
-world.init(); ink.init(); bg.init(); items.init(); arrows.init(); ui.init(); storage.init(); composite.init();
+setLang('auto');                     // kayıtlı dil ayarı yüklenince yeniden uygulanır
+history.init(); world.init(); ink.init(); bg.init(); items.init(); arrows.init(); storage.init(); ui.init(); composite.init();
 
 // Ekran boyutu değişti (ör. ikinci ekran takıldı/çıkarıldı, Lively "Span" düzeni)
 addEventListener('resize', debounce(() => { if (app.S) app.layout(); }, 150));

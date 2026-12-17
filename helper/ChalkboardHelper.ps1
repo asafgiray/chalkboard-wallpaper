@@ -1,8 +1,10 @@
 ﻿<#
-  Chalkboard Wallpaper - Yardımcı Program (sürüm 3)
+  Chalkboard Wallpaper - Yardımcı Program / Helper (sürüm 4)
   ---------------------------------------------------
-  Ne yapar:
-  * Tahtanın yedeğini diske kaydeder  -> %LOCALAPPDATA%\ChalkboardWallpaper\data
+  Ne yapar / What it does:
+  * Tahtaları diske kaydeder (kalıcı kayıt) -> %LOCALAPPDATA%\ChalkboardWallpaper\data
+  * İstenince tek dosyalık yedek ve PNG kaydeder; haftalık otomatik yedek alır -> Belgeler\Chalkboard
+    (Saves boards; on request writes one-file backups and PNG exports; weekly auto backup -> Documents\Chalkboard)
   * Tahtanın güncel görüntüsünü Windows kilit ekranı resmi yapar
   * Senin seçtiğin klasörleri Dosya Gezgini'nde açar (yalnız Windows klasör seçme penceresinden
     senin seçtiklerin; sayfa rastgele bir yol ya da program açtıramaz)
@@ -23,7 +25,7 @@
   Kapatmak için: helper\uninstall.cmd
 #>
 $ErrorActionPreference = 'Stop'
-$HelperVersion = 3
+$HelperVersion = 4
 $Port      = 51777
 $Root      = Join-Path $env:LOCALAPPDATA 'ChalkboardWallpaper'
 $DataDir   = Join-Path $Root 'data'
@@ -32,9 +34,33 @@ $StateFile = Join-Path $DataDir 'state.json'
 $InkFile   = Join-Path $DataDir 'ink.png'
 $FoldersFile = Join-Path $DataDir 'folders.json'
 $PinFile   = Join-Path $DataDir 'origin.txt'
+$IndexFile = Join-Path $DataDir 'index.json'
+$BoardsDir = Join-Path $DataDir 'boards'
+$ConfigFile = Join-Path $DataDir 'config.json'
 $LogFile   = Join-Path $Root 'helper.log'
 New-Item -ItemType Directory -Force -Path $MediaDir | Out-Null
+New-Item -ItemType Directory -Force -Path $BoardsDir | Out-Null
 $Utf8 = New-Object System.Text.UTF8Encoding $false
+
+# Windows arayüz dili: Türkçe ise Türkçe, diğerlerinde İngilizce (pencereler ve duvar kâğıdı için)
+$UiLang = 'en'
+try { $UiLang = ([string](Get-UICulture).TwoLetterISOLanguageName).ToLower() } catch {}
+if ($env:CHALKBOARD_TEST_LANG) { $UiLang = $env:CHALKBOARD_TEST_LANG }
+if ($UiLang -notmatch '^[a-z]{2,3}$') { $UiLang = 'en' }
+$IsTr = ($UiLang -eq 'tr')
+function L([string]$tr, [string]$en) { if ($IsTr) { return $tr } else { return $en } }
+
+# Yedeklerin ve PNG'lerin klasörü: Belgeler\Chalkboard (OneDrive'a taşınmış Belgeler dahil)
+function Get-DocsDir {
+    if ($env:CHALKBOARD_TEST_DOCS) { $d = $env:CHALKBOARD_TEST_DOCS }
+    else {
+        $docs = [Environment]::GetFolderPath('MyDocuments')
+        if (-not $docs) { $docs = Join-Path $env:USERPROFILE 'Documents' }
+        $d = Join-Path $docs 'Chalkboard'
+    }
+    New-Item -ItemType Directory -Force -Path $d | Out-Null
+    return $d
+}
 
 function Write-Log([string]$msg) {
     try {
@@ -114,6 +140,7 @@ function Save-Folders($list) {
 function Show-Picker([string]$kind) {
     if ($kind -eq 'folder' -and $env:CHALKBOARD_TEST_PICK_FOLDER) { return $env:CHALKBOARD_TEST_PICK_FOLDER }
     if ($kind -eq 'media' -and $env:CHALKBOARD_TEST_PICK_MEDIA) { return $env:CHALKBOARD_TEST_PICK_MEDIA }
+    if ($kind -eq 'backup' -and $env:CHALKBOARD_TEST_PICK_BACKUP) { return $env:CHALKBOARD_TEST_PICK_BACKUP }
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
     $owner = New-Object System.Windows.Forms.Form
@@ -124,13 +151,20 @@ function Show-Picker([string]$kind) {
     try {
         if ($kind -eq 'folder') {
             $d = New-Object System.Windows.Forms.FolderBrowserDialog
-            $d.Description = 'Tahtaya eklenecek klasörü seç'
+            $d.Description = (L 'Tahtaya eklenecek klasörü seç' 'Choose a folder to add to the board')
             $d.ShowNewFolderButton = $true
             if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { return $d.SelectedPath }
+        } elseif ($kind -eq 'backup') {
+            $d = New-Object System.Windows.Forms.OpenFileDialog
+            $d.Title = (L 'Geri yüklenecek Chalkboard yedeğini seç' 'Choose a Chalkboard backup to restore')
+            $d.Filter = (L 'Chalkboard yedeği (*.chalkboard)|*.chalkboard|JSON (*.json)|*.json' 'Chalkboard backup (*.chalkboard)|*.chalkboard|JSON (*.json)|*.json')
+            $d.InitialDirectory = (Get-DocsDir)
+            $d.Multiselect = $false
+            if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { return $d.FileName }
         } else {
             $d = New-Object System.Windows.Forms.OpenFileDialog
-            $d.Title = 'Duvar kâğıdı için hareketli resim seç'
-            $d.Filter = 'Hareketli resim (*.gif;*.webp;*.png)|*.gif;*.webp;*.png'
+            $d.Title = (L 'Duvar kâğıdı için hareketli resim seç' 'Choose an animated image for the wallpaper')
+            $d.Filter = (L 'Hareketli resim (*.gif;*.webp;*.png)|*.gif;*.webp;*.png' 'Animated image (*.gif;*.webp;*.png)|*.gif;*.webp;*.png')
             $d.Multiselect = $false
             if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { return $d.FileName }
         }
@@ -148,6 +182,92 @@ function Get-ImageType([byte[]]$b) {
     if ($b[0] -eq 0x52 -and $b[1] -eq 0x49 -and $b[2] -eq 0x46 -and $b[3] -eq 0x46 -and
         $b[8] -eq 0x57 -and $b[9] -eq 0x45 -and $b[10] -eq 0x42 -and $b[11] -eq 0x50) { return 'webp' }
     return $null
+}
+
+# ---------- Tahtalar, yedek, PNG ----------
+function Get-BoardFile([string]$id, [string]$ext) { return (Join-Path $BoardsDir "$id.$ext") }
+function Get-UniquePath([string]$dir, [string]$base, [string]$ext) {
+    $p = Join-Path $dir "$base.$ext"; $i = 2
+    while (Test-Path -LiteralPath $p) { $p = Join-Path $dir "$base-$i.$ext"; $i++ }
+    return $p
+}
+function Get-SafeName([string]$name) {
+    $n = ($name -replace '[\\/:*?"<>|\x00-\x1f]', '' -replace '\.\.+', '.').Trim().Trim('.')
+    if ($n.Length -gt 60) { $n = $n.Substring(0, 60).Trim() }
+    if (-not $n -or $n -match '^(CON|PRN|AUX|NUL|COM\d|LPT\d)$') { $n = 'Chalkboard' }
+    return $n
+}
+# Tek dosyalık yedek: dizin + her tahtanın verisi + mürekkebi (base64 PNG). Dönüş: dosya adı
+function New-Backup([string]$kind) {
+    if (-not (Test-Path $IndexFile)) { return $null }
+    $indexText = [IO.File]::ReadAllText($IndexFile, $Utf8)
+    if (-not $indexText.TrimStart().StartsWith('{')) { return $null }
+    $ix = ConvertFrom-Json $indexText
+    $docs = Get-DocsDir
+    $stamp = Get-Date -Format 'yyyy-MM-dd-HHmm'
+    $base = switch ($kind) { 'auto' { "Chalkboard-auto-$stamp" } 'safety' { "Chalkboard-before-restore-$stamp" } default { "Chalkboard-$stamp" } }
+    $path = Get-UniquePath $docs $base 'chalkboard'
+    $sb = New-Object Text.StringBuilder
+    [void]$sb.Append('{"format":"chalkboard-backup","version":1,"app":"helper-' + $HelperVersion + '","created":"' + (Get-Date).ToUniversalTime().ToString('o') + '","index":')
+    [void]$sb.Append($indexText.Trim())
+    [void]$sb.Append(',"boards":[')
+    $first = $true
+    foreach ($b in @($ix.boards)) {
+        $id = [string]$b.id
+        if ($id -notmatch '^[a-z0-9]{8,32}$') { continue }
+        $jf = Get-BoardFile $id 'json'
+        if (-not (Test-Path $jf)) { continue }
+        $st = [IO.File]::ReadAllText($jf, $Utf8).Trim()
+        if (-not $st.StartsWith('{')) { continue }
+        $pf = Get-BoardFile $id 'png'
+        $ink = if (Test-Path $pf) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($pf)) } else { '' }
+        if (-not $first) { [void]$sb.Append(',') }
+        $first = $false
+        [void]$sb.Append('{"id":"' + $id + '","state":' + $st + ',"ink":"' + $ink + '"}')
+    }
+    [void]$sb.Append(']}')
+    $tmp = "$path.tmp"
+    [IO.File]::WriteAllText($tmp, $sb.ToString(), $Utf8)
+    Move-Item $tmp $path -Force
+    if ($kind -eq 'auto') {
+        Get-ChildItem $docs -File -Filter 'Chalkboard-auto-*.chalkboard' | Sort-Object LastWriteTime -Descending |
+            Select-Object -Skip 4 | Remove-Item -Force -ErrorAction SilentlyContinue
+    }
+    if ($kind -eq 'safety') {
+        Get-ChildItem $docs -File -Filter 'Chalkboard-before-restore-*.chalkboard' | Sort-Object LastWriteTime -Descending |
+            Select-Object -Skip 3 | Remove-Item -Force -ErrorAction SilentlyContinue
+    }
+    Write-Log "Yedek alındı ($kind): $(Split-Path -Leaf $path)"
+    return (Split-Path -Leaf $path)
+}
+function Get-Config {
+    if (Test-Path $ConfigFile) { try { return (ConvertFrom-Json ([IO.File]::ReadAllText($ConfigFile, $Utf8))) } catch {} }
+    return [pscustomobject]@{ autoBackup = $false }
+}
+# Haftalık otomatik yedek (duvar kâğıdının ayarı açıksa)
+$AutoDays = 7
+if ($env:CHALKBOARD_TEST_AUTO_DAYS) { $AutoDays = [double]$env:CHALKBOARD_TEST_AUTO_DAYS }
+$script:NextAutoCheck = (Get-Date).AddSeconds($(if ($env:CHALKBOARD_TEST_AUTO_FIRST_SEC) { [int]$env:CHALKBOARD_TEST_AUTO_FIRST_SEC } else { 90 }))
+function Invoke-AutoBackup {
+    if (-not (Get-Config).autoBackup) { return }
+    if (-not (Test-Path $IndexFile)) { return }
+    $docs = Get-DocsDir
+    $last = Get-ChildItem $docs -File -Filter 'Chalkboard-auto-*.chalkboard' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($last -and ((Get-Date) - $last.LastWriteTime).TotalDays -lt $AutoDays) { return }
+    $null = New-Backup 'auto'
+}
+# Hiçbir tahtada kullanılmayan klasör kayıtlarını temizle (açılışta bir kez)
+function Optimize-Folders {
+    $files = @(Get-ChildItem $BoardsDir -File -Filter '*.json' -ErrorAction SilentlyContinue)
+    if (-not $files.Count) { return }
+    $used = @{}
+    foreach ($f in $files + @(Get-Item $StateFile -ErrorAction SilentlyContinue)) {
+        if (-not $f) { continue }
+        foreach ($m in [regex]::Matches([IO.File]::ReadAllText($f.FullName, $Utf8), '"fid"\s*:\s*"([a-f0-9]{16})"')) { $used[$m.Groups[1].Value] = $true }
+    }
+    $list = @(Get-Folders)
+    $keep = @($list | Where-Object { $used.ContainsKey($_.id) })
+    if ($keep.Count -ne $list.Count) { Save-Folders $keep; Write-Log "Kullanılmayan $($list.Count - $keep.Count) klasör kaydı temizlendi" }
 }
 
 # ---------- Erişim denetimi ----------
@@ -192,6 +312,10 @@ function Get-BodyLimit([string]$route) {
         'POST /ink'      { return 120MB }
         'POST /snapshot' { return 40MB }
         'POST /state'    { return 8MB }
+        'POST /board/*/ink' { return 120MB }
+        'POST /board/*'  { return 8MB }
+        'POST /index'    { return 1MB }
+        'POST /export/png' { return 80MB }
         default          { return 8KB }
     }
 }
@@ -218,7 +342,8 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
     $lines = [Text.Encoding]::ASCII.GetString($ms.GetBuffer(), 0, $headerEnd) -split "`r`n"
     $parts = $lines[0] -split ' '
     if ($parts.Count -lt 2) { return }
-    $method = $parts[0]; $path = ($parts[1] -split '\?')[0]
+    $method = $parts[0]; $pq = $parts[1] -split '\?', 2; $path = $pq[0]
+    $query = if ($pq.Count -gt 1) { $pq[1] } else { '' }
     $hdr = @{}
     foreach ($l in $lines[1..($lines.Count - 1)]) {
         $i = $l.IndexOf(':'); if ($i -gt 0) { $hdr[$l.Substring(0, $i).Trim().ToLower()] = $l.Substring($i + 1).Trim() }
@@ -243,6 +368,10 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
     # 3) Gövde (yola göre sınır)
     $route = "$method $path"
     if ($method -eq 'GET' -and $path -like '/media/*') { $route = 'GET /media/*' }
+    $boardId = $null
+    $bm = [regex]::Match($path, '^/board/([a-z0-9]{8,32})(/ink|/delete)?$')
+    if ($bm.Success) { $boardId = $bm.Groups[1].Value; $route = "$method /board/*" + $bm.Groups[2].Value }
+    elseif ($path -like '/board/*') { Send-Response $stream 400 (Json '{"error":"id"}'); return }
     $contentLength = 0
     if ($hdr['content-length']) { $contentLength = [int64]$hdr['content-length'] }
     if ($contentLength -lt 0 -or $contentLength -gt (Get-BodyLimit $route)) { Send-Response $stream 413 (Json '{"error":"size"}'); return }
@@ -261,7 +390,7 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
 
     switch ($route) {
         'GET /ping' {
-            Send-Response $stream 200 (Json ('{"ok":true,"version":' + $HelperVersion + ',"lockscreen":' + $LockScreenReady.ToString().ToLower() + '}'))
+            Send-Response $stream 200 (Json ('{"ok":true,"version":' + $HelperVersion + ',"lockscreen":' + $LockScreenReady.ToString().ToLower() + ',"lang":"' + $UiLang + '"}'))
         }
         'GET /state' {
             if (Test-Path $StateFile) { Send-Response $stream 200 ([IO.File]::ReadAllBytes($StateFile)) }
@@ -288,6 +417,92 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
                 $script:PendingSince = Get-Date
                 Send-Response $stream 200 (Json '{"ok":true}')
             } else { Send-Response $stream 400 (Json '{"ok":false}') }
+        }
+        'GET /index' {
+            if (Test-Path $IndexFile) { Send-Response $stream 200 ([IO.File]::ReadAllBytes($IndexFile)) }
+            else { Send-Response $stream 404 (Json '{}') }
+        }
+        'POST /index' {
+            if ($body.Length -lt 2 -or $body[0] -ne 0x7B) { Send-Response $stream 400 (Json '{"ok":false}'); break }
+            Write-AtomicBytes $IndexFile $body
+            Send-Response $stream 200 (Json '{"ok":true}')
+        }
+        'GET /board/*' {
+            $f = Get-BoardFile $boardId 'json'
+            if (Test-Path $f) { Send-Response $stream 200 ([IO.File]::ReadAllBytes($f)) } else { Send-Response $stream 404 (Json '{}') }
+        }
+        'POST /board/*' {
+            if ($body.Length -lt 2 -or $body[0] -ne 0x7B) { Send-Response $stream 400 (Json '{"ok":false}'); break }
+            Write-AtomicBytes (Get-BoardFile $boardId 'json') $body
+            Send-Response $stream 200 (Json '{"ok":true}')
+        }
+        'GET /board/*/ink' {
+            $f = Get-BoardFile $boardId 'png'
+            if (Test-Path $f) { Send-Response $stream 200 ([IO.File]::ReadAllBytes($f)) 'image/png' } else { Send-Response $stream 404 (Json '{}') }
+        }
+        'POST /board/*/ink' {
+            if ((Get-ImageType $body) -ne 'png') { Send-Response $stream 400 (Json '{"ok":false}'); break }
+            Write-AtomicBytes (Get-BoardFile $boardId 'png') $body
+            Send-Response $stream 200 (Json '{"ok":true}')
+        }
+        'POST /board/*/delete' {
+            foreach ($ext in 'json', 'png', 'json.bak', 'png.bak') { Remove-Item (Get-BoardFile $boardId $ext) -Force -ErrorAction SilentlyContinue }
+            Send-Response $stream 200 (Json '{"ok":true}')
+        }
+        'POST /backup/create' {
+            $kind = 'manual'
+            try { if ((ConvertFrom-Json ($Utf8.GetString($body))).tag -eq 'before-restore') { $kind = 'safety' } } catch {}
+            $name = New-Backup $kind
+            if ($name) { Send-Response $stream 200 (Json (ConvertTo-JsonText ([pscustomobject]@{ name = $name }))) }
+            else { Send-Response $stream 200 (Json '{"error":"empty"}') }
+        }
+        'GET /backup/list' {
+            $docs = Get-DocsDir
+            $all = @(Get-ChildItem $docs -File -Filter 'Chalkboard-*.chalkboard' -ErrorAction SilentlyContinue)
+            $man = $all | Where-Object { $_.Name -notlike 'Chalkboard-auto-*' -and $_.Name -notlike 'Chalkboard-before-restore-*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            $aut = $all | Where-Object { $_.Name -like 'Chalkboard-auto-*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            $o = [pscustomobject]@{
+                count = $all.Count
+                last = $(if ($man) { $man.LastWriteTime.ToUniversalTime().ToString('o') } else { $null })
+                lastAuto = $(if ($aut) { $aut.LastWriteTime.ToUniversalTime().ToString('o') } else { $null })
+                auto = [bool](Get-Config).autoBackup
+            }
+            Send-Response $stream 200 (Json (ConvertTo-JsonText $o))
+        }
+        'POST /backup/config' {
+            $auto = $false
+            try { $auto = [bool](ConvertFrom-Json ($Utf8.GetString($body))).auto } catch {}
+            Write-AtomicBytes $ConfigFile ($Utf8.GetBytes((ConvertTo-JsonText ([pscustomobject]@{ autoBackup = $auto }))))
+            Send-Response $stream 200 (Json '{"ok":true}')
+        }
+        'POST /backup/pick' {
+            $p = Show-Picker 'backup'
+            if (-not $p) { Send-Response $stream 200 (Json '{"cancel":true}'); break }
+            $fi = New-Object IO.FileInfo $p
+            if (-not $fi.Exists) { Send-Response $stream 200 (Json '{"error":"missing"}'); break }
+            if ($fi.Length -gt 300MB) { Send-Response $stream 200 (Json '{"error":"size"}'); break }
+            if ($fi.Extension -notmatch '^\.(chalkboard|json)$') { Send-Response $stream 200 (Json '{"error":"type"}'); break }
+            $bytes = [IO.File]::ReadAllBytes($p)
+            $head = $Utf8.GetString($bytes, 0, [Math]::Min(400, $bytes.Length))
+            if ($head -notmatch '^\s*\{\s*"format"\s*:\s*"chalkboard-backup"') { Send-Response $stream 200 (Json '{"error":"type"}'); break }
+            Write-Log "Yedek dosyası okundu: $($fi.Name)"
+            Send-Response $stream 200 $bytes
+        }
+        'POST /export/png' {
+            if ((Get-ImageType $body) -ne 'png') { Send-Response $stream 400 (Json '{"ok":false}'); break }
+            $nm = 'Chalkboard'
+            $qm = [regex]::Match($query, '(^|&)name=([^&]*)')
+            if ($qm.Success) { try { $nm = [Uri]::UnescapeDataString($qm.Groups[2].Value.Replace('+', ' ')) } catch {} }
+            $out = Get-UniquePath (Get-DocsDir) ((Get-SafeName $nm) + '-' + (Get-Date -Format 'yyyy-MM-dd-HHmm')) 'png'
+            [IO.File]::WriteAllBytes($out, $body)
+            Write-Log "PNG kaydedildi: $(Split-Path -Leaf $out)"
+            Send-Response $stream 200 (Json (ConvertTo-JsonText ([pscustomobject]@{ name = (Split-Path -Leaf $out) })))
+        }
+        'POST /docs/open' {
+            $d = Get-DocsDir
+            if ($env:CHALKBOARD_TEST_NOOPEN) { Write-Log "TEST açılacaktı: $d" }
+            else { Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $d + '"') }
+            Send-Response $stream 200 (Json '{"ok":true}')
         }
         'GET /folders' {
             $out = @(Get-Folders | ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name; exists = [IO.Directory]::Exists($_.path) } })
@@ -363,7 +578,8 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
 
 $listener = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $Port)
 try { $listener.Start() } catch { Write-Log "Port $Port açılamadı: $($_.Exception.Message)"; exit 1 }
-Write-Log "Başladı (sürüm $HelperVersion, port $Port, kilit ekranı: $LockScreenReady)"
+Write-Log "Başladı (sürüm $HelperVersion, port $Port, kilit ekranı: $LockScreenReady, dil: $UiLang)"
+try { Optimize-Folders } catch { Write-Log "Klasör temizliği: $($_.Exception.Message)" }
 
 while (-not $script:Quit) {
     try {
@@ -376,6 +592,11 @@ while (-not $script:Quit) {
             if ($script:PendingSnapshot -and ((Get-Date) - $script:PendingSince).TotalMilliseconds -gt 1500) {
                 $snap = $script:PendingSnapshot; $script:PendingSnapshot = $null
                 try { Set-LockScreenImage $snap.Bytes $snap.Ext } catch { Write-Log "Kilit ekranı ayarlanamadı: $($_.Exception.Message)" }
+            }
+            if ((Get-Date) -ge $script:NextAutoCheck) {
+                $script:NextAutoCheck = (Get-Date).AddMinutes(15)
+                if ($env:CHALKBOARD_TEST_AUTO_FIRST_SEC) { $script:NextAutoCheck = (Get-Date).AddSeconds(2) }
+                try { Invoke-AutoBackup } catch { Write-Log "Otomatik yedek alınamadı: $($_.Exception.Message)" }
             }
             Start-Sleep -Milliseconds 100
         }

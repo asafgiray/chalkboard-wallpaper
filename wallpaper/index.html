@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -19,13 +19,23 @@
   <canvas id="ink"></canvas>
   <div id="surface"></div>
   <svg id="arrows" xmlns="http://www.w3.org/2000/svg"></svg>
+  <svg id="shape-preview" xmlns="http://www.w3.org/2000/svg"></svg>
   <div id="items"></div>
 </div>
 <div id="ring"></div>
 
 <div id="ui">
-  <button id="fab" class="glass" aria-label="Menü"><span class="ico"></span><span class="badge"></span></button>
+  <div class="fabs">
+    <button id="fab" class="glass" aria-label="Menu"><span class="ico"></span><span class="badge"></span></button>
+    <button id="eye" class="glass"></button>
+  </div>
   <div id="panel" class="glass" hidden>
+    <div class="phead">
+      <button id="board-chip"></button>
+      <span class="grow"></span>
+      <button id="undo" class="icon-btn"></button>
+      <button id="redo" class="icon-btn"></button>
+    </div>
     <div class="tools" id="tools"></div>
     <div class="sub" id="sub" hidden></div>
   </div>

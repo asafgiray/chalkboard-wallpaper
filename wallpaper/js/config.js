@@ -1,18 +1,21 @@
 // Sabit ayarlar: renkler, boyutlar, emojiler, temalar, simgeler.
 
 export const HELPER = 'http://127.0.0.1:51777';
-export const HELPER_MIN_VERSION = 3;          // klasör ve ayrı mürekkep dosyası için gereken sürüm
+export const HELPER_MIN_VERSION = 4;          // tahtalar, yedek ve dışa aktarma için gereken sürüm
+export const APP_VERSION = '4.0.0';
 
 export const PALETTES = {
   dark: {
     pen:   ['#4a7dff', '#ff5563', '#33d38a', '#b484ff', '#ffa94d', '#f2f2f2'],
     chalk: ['#f5f2ea', '#ffe873', '#ffa3c0', '#93d6ff', '#a6ec9f', '#ffbd78'],
-    arrow: ['#f5f2ea', '#ffe873', '#ffa3c0', '#93d6ff', '#a6ec9f', '#ffbd78']
+    arrow: ['#f5f2ea', '#ffe873', '#ffa3c0', '#93d6ff', '#a6ec9f', '#ffbd78'],
+    marker:['#ffe14d', '#8cff6b', '#ff7ad9', '#66d9ff', '#ffa64d']
   },
   light: {
     pen:   ['#1f4fd8', '#d62839', '#1f8a4c', '#6a2cbf', '#e07000', '#222222'],
     chalk: ['#3a3a3a', '#c0392b', '#1e6fd9', '#2e8b57', '#d68910', '#8e44ad'],
-    arrow: ['#2b2b2b', '#c0392b', '#1e6fd9', '#2e8b57', '#d68910', '#8e44ad']
+    arrow: ['#2b2b2b', '#c0392b', '#1e6fd9', '#2e8b57', '#d68910', '#8e44ad'],
+    marker:['#ffd400', '#5ee86a', '#ff5fcf', '#38c6ff', '#ff9a2e']
   }
 };
 export const NOTE_COLORS   = ['#fff27a', '#ffb6ca', '#a9dcff', '#bdf3a6', '#ffd18c', '#d9c8ff'];
@@ -21,6 +24,11 @@ export const FOLDER_COLORS = ['#e9c46a', '#7fb3e6', '#8fd19e', '#f08a7e', '#b9a3
 export const PEN_SIZES     = [1.5, 2.5, 4, 6.5, 10];
 export const CHALK_SIZES   = [4, 8, 14, 22, 34];
 export const ERASER_SIZES  = [14, 28, 50, 84];
+export const MARKER_SIZES  = [12, 20, 30];
+export const SHAPE_PEN_SIZES   = [2.5, 4, 6.5, 10];
+export const SHAPE_CHALK_SIZES = [6, 10, 16, 24];
+export const MARKER_ALPHA  = {dark: 0.38, light: 0.5};
+export const IDLE_OPTIONS  = [15, 45, 120, 0];   // saniye; 0 = kapalı
 export const ARROW_WIDTHS  = [2, 3.5, 5.5];
 export const NOTE_SIZES    = {s: 160, m: 210, l: 270};
 export const STICKER_SIZES = {s: 46, m: 70, l: 106};
@@ -33,13 +41,18 @@ export const MAGNET_PX     = 34;     // ekran pikseli: okun ucu bu kadar yakınd
 export const LIMITS = {
   items: 600, arrows: 800, textLen: 4000, titleLen: 120, nameLen: 80,
   worldPx: 16e6,                      // mürekkep tuvali en fazla 16 milyon piksel (~64 MB); çift 1080p ekran ~4-9 milyon
-  undoBytes: 64 * 1024 * 1024        // geri al geçmişi en fazla 64 MB
+  undoBytes: 64 * 1024 * 1024,       // geri al geçmişi en fazla 64 MB
+  undoSteps: 150,
+  boards: 10, boardName: 30,
+  listItems: 50, listText: 300
 };
 
+// Görünen adlar Türkçe kaynak metindir; ekranda T() ile çevrilir
 export const TOOL_NAMES = {
-  pen: 'Tükenmez kalem', chalk: 'Tebeşir', eraser: 'Silgi',
-  note: 'Yapışkan not', emoji: 'Emoji', arrow: 'Ok', settings: 'Ayarlar'
+  pen: 'Tükenmez kalem', chalk: 'Tebeşir', marker: 'Fosforlu kalem', eraser: 'Silgi',
+  shape: 'Şekil', note: 'Yapışkan not', emoji: 'Emoji', arrow: 'Ok', settings: 'Ayarlar', boards: 'Tahtalar'
 };
+export const DRAW_TOOLS = ['pen', 'chalk', 'marker', 'eraser', 'shape'];
 
 // En sık kullanılanlar listesi boşken gösterilenler
 export const EMOJI_DEFAULT = ['😀', '😂', '😍', '🥳', '😎', '🤔', '👍', '🙏', '❤️', '🔥', '⭐', '✅'];
@@ -89,5 +102,22 @@ export const ICONS = {
   folder:'<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   open:  '<svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   swap:  '<svg viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>',
-  edit:  '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'
+  edit:  '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  marker:'<svg viewBox="0 0 24 24"><path d="M9 15l-3.5 3.5H3l1-3 3.5-3.5"/><path d="M7.5 12L15 4.5a2 2 0 0 1 2.8 0l1.7 1.7a2 2 0 0 1 0 2.8L12 16.5z"/><path d="M14 21h7" stroke-width="2.6" opacity=".55"/></svg>',
+  shape: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="9" height="9" rx="1.2"/><circle cx="15.5" cy="15.5" r="5"/></svg>',
+  rect:  '<svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg>',
+  ellipse:'<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="6.5"/></svg>',
+  line:  '<svg viewBox="0 0 24 24"><path d="M5 19L19 5"/></svg>',
+  redo:  '<svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>',
+  eye:   '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff:'<svg viewBox="0 0 24 24"><path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.9 3.6M6.3 7.3C3.9 8.9 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.2-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>',
+  pin:   '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>',
+  unpin: '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/><path d="M4 4l16 16"/></svg>',
+  boards:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="13" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v11"/></svg>',
+  plus:  '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  list:  '<svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5"/></svg>',
+  text:  '<svg viewBox="0 0 24 24"><path d="M5 6h14M5 11h14M5 16h9"/></svg>',
+  save:  '<svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>',
+  restore:'<svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>',
+  image: '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>'
 };

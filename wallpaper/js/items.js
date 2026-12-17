@@ -1,12 +1,14 @@
-// Tahtadaki öğeler: yapışkan not (başlık + içerik), emoji çıkartma, klasör.
+// Tahtadaki öğeler: yapışkan not (başlık + metin ya da yapılacaklar listesi), emoji çıkartma, klasör.
 // Konumlar dünya pikseli (sol üst köşe). Ekrana yerleştirme yalnız transform ile yapılır
 // (yerleşim hesabı tetiklemez; sürükleme akıcı olur).
+// Her değişiklik geri alınabilir (history.js); sabitlenen öğe yanlışlıkla taşınmaz.
 import {app} from './app.js';
 import {$, h, uid, rand, canvas} from './util.js';
 import {NOTE_SIZES, STICKER_SIZES, FOLDER_SIZES, NOTE_COLORS, FOLDER_COLORS, LONG_PRESS_MS, DRAG_SLOP_PX,
         LIMITS, FOLDER_PATHS, ICONS} from './config.js';
 import * as gesture from './gesture.js';
 import {attachDedupe} from './dedupe.js';
+import {T} from './i18n.js';
 
 let layer;
 const els = new Map();       // id -> öğe elemanı
@@ -23,15 +25,17 @@ export function init() {
     }
   });
   app.items = {renderAll, addNote, addSticker, addFolder, welcome, remove, box, find, el: id => els.get(id),
-               itemAt, highlight, startEdit,
+               itemAt, highlight, startEdit, label,
                openFolder: f => openFolder(els.get(f.id), f)};
 }
 
+const hist = () => app.history;
 export const find = id => app.S.items.find(i => i.id === id);
 export function box(it) {
   const b = boxes.get(it.id) || {w: 100, h: 100};
   return {x: it.x, y: it.y, w: b.w, h: b.h};
 }
+export const label = it => it.type === 'note' ? T('Not') : it.type === 'sticker' ? T('Emoji') : T('Klasör');
 // Dünya noktasına en yakın öğe (mıknatıs için). pad: dünya pikseli
 export function itemAt(p, pad = 0, exceptId = null) {
   let best = null, bestD = Infinity;
@@ -67,6 +71,7 @@ function render(it) {
   else if (it.type === 'sticker') el = renderSticker(it);
   else el = renderFolder(it);
   el.dataset.id = it.id;
+  if (it.locked) { el.classList.add('locked'); el.append(h('span', {class: 'pin', html: ICONS.pin, title: T('Sabitlendi')})); }
   place(el, it);
   layer.append(el);
   boxes.set(it.id, {w: el.offsetWidth, h: el.offsetHeight});
@@ -82,40 +87,130 @@ function rerender(it) {
   return el;
 }
 
+/* ---------- Düzenleme oturumu: bir notta yazmaya başlayıp çıkana kadar tek geri alma adımı ---------- */
+const sessions = new Map();          // öğe id -> önceki hâl
+function beginSession(id) { if (!sessions.has(id) && hist()) sessions.set(id, hist().snap()); }
+function endSessionSoon(id) {
+  setTimeout(() => {
+    const el = els.get(id), ae = document.activeElement;
+    if (el && ae && el.contains(ae) && ae.isContentEditable) return;    // aynı notta başka alana geçti
+    const b = sessions.get(id); sessions.delete(id);
+    if (b != null) hist().commit(b);
+  }, 0);
+}
+function makeEditable(f) {
+  try { f.contentEditable = 'plaintext-only'; } catch (_) {}
+  if (f.contentEditable !== 'plaintext-only') f.contentEditable = 'true';
+}
+function caretTo(f, pos = 'end') {
+  f.focus({preventScroll: true});
+  const r = document.createRange(), sel = getSelection();
+  const tn = f.firstChild;
+  if (typeof pos === 'number' && tn && tn.nodeType === 3) { r.setStart(tn, Math.min(pos, tn.length)); r.collapse(true); }
+  else { r.selectNodeContents(f); r.collapse(pos === 'start'); }
+  sel.removeAllRanges(); sel.addRange(r);
+}
+function caretOffset(f) {
+  const sel = getSelection(); if (!sel.rangeCount) return 0;
+  const r = sel.getRangeAt(0); if (!f.contains(r.startContainer)) return 0;
+  const pre = document.createRange(); pre.selectNodeContents(f); pre.setEnd(r.startContainer, r.startOffset);
+  return pre.toString().length;
+}
+
 /* ---------- Not ---------- */
 function renderNote(n) {
   const w = NOTE_SIZES[n.size] || NOTE_SIZES.m;
-  const title = h('div', {class: 'note-title', 'data-ph': 'Başlık', spellcheck: 'false', text: n.title});
-  const text = h('div', {class: 'note-text', 'data-ph': 'Yazmak için dokun', spellcheck: 'false', text: n.text});
-  const body = h('div', {class: 'body', vars: {'--c': n.color, '--w': w + 'px'}}, title, text);
-  const el = h('div', {class: 'item note' + (n.title ? ' has-title' : '')}, body);
-  for (const [f, key, max] of [[title, 'title', LIMITS.titleLen], [text, 'text', LIMITS.textLen]]) {
+  const title = h('div', {class: 'note-title', 'data-ph': T('Başlık'), spellcheck: 'false', text: n.title});
+  let content;
+  if (n.kind === 'list') {
+    content = h('div', {class: 'note-list'}, n.list.map((r, i) =>
+      h('div', {class: 'li' + (r.d ? ' done' : ''), 'data-i': String(i)},
+        h('span', {class: 'chk', role: 'checkbox', 'aria-checked': r.d ? 'true' : 'false'}),
+        h('div', {class: 'li-text', 'data-ph': T('Yapılacak…'), spellcheck: 'false', text: r.t}))));
+  } else content = h('div', {class: 'note-text', 'data-ph': T('Yazmak için dokun'), spellcheck: 'false', text: n.text});
+  const body = h('div', {class: 'body', vars: {'--c': n.color, '--w': w + 'px'}}, title, content);
+  const el = h('div', {class: 'item note' + (n.title ? ' has-title' : '') + (n.kind === 'list' ? ' is-list' : '')}, body);
+  const fields = [[title, 'title']];
+  if (n.kind === 'list') content.querySelectorAll('.li-text').forEach((f, i) => fields.push([f, 'row', i]));
+  else fields.push([content, 'text']);
+  for (const [f, key, idx] of fields) {
     attachDedupe(f);
     f.addEventListener('input', () => {
       let v = f.innerText.replace(/\n$/, '');
-      if (key === 'title') v = v.replace(/\n/g, ' ');
-      if (v.length > max) { v = v.slice(0, max); f.textContent = v; }
-      n[key] = v; el.classList.toggle('has-title', !!n.title);
+      if (key !== 'text') v = v.replace(/\n/g, ' ');
+      const max = key === 'title' ? LIMITS.titleLen : key === 'row' ? LIMITS.listText : LIMITS.textLen;
+      if (v.length > max) { v = v.slice(0, max); f.textContent = v; caretTo(f); }
+      if (key === 'row') n.list[idx].t = v; else n[key] = v;
+      el.classList.toggle('has-title', !!n.title);
       app.touch();
     });
-    f.addEventListener('blur', () => { f.contentEditable = 'false'; el.classList.remove('editing'); app.touch(); });
+    f.addEventListener('blur', () => { f.contentEditable = 'false'; el.classList.remove('editing'); app.touch(); endSessionSoon(n.id); });
     f.addEventListener('keydown', ev => {
-      if (ev.key === 'Escape') f.blur();
-      if (key === 'title' && ev.key === 'Enter') { ev.preventDefault(); startEdit(el, 'text'); }
       ev.stopPropagation();
+      if (ev.key === 'Escape') { f.blur(); return; }
+      if (key === 'title' && ev.key === 'Enter') { ev.preventDefault(); startEdit(els.get(n.id), n.kind === 'list' ? 'row:0' : 'text'); return; }
+      if (key === 'row') rowKeys(ev, n, idx, f);
     });
   }
   return el;
 }
-export function startEdit(el, which = 'text') {
-  const f = el.querySelector(which === 'title' ? '.note-title' : '.note-text');
+// Yapılacaklar listesinde Enter / Backspace / oklar
+function rowKeys(ev, n, i, f) {
+  const list = n.list, off = caretOffset(f), text = list[i].t;
+  const refocus = (row, pos) => { const el = rerender(n); startEdit(el, 'row:' + row, pos); };
+  if (ev.key === 'Enter') {
+    ev.preventDefault();
+    if (list.length >= LIMITS.listItems) { app.ui.toast(T('Bir listede en fazla {n} madde olabilir.', {n: LIMITS.listItems})); return; }
+    list[i].t = text.slice(0, off);
+    list.splice(i + 1, 0, {t: text.slice(off), d: false});
+    app.touch(); refocus(i + 1, 'start');
+  } else if (ev.key === 'Backspace' && off === 0 && !getSelection().toString()) {
+    if (i === 0) { if (!text && list.length > 1) { ev.preventDefault(); list.splice(0, 1); app.touch(); refocus(0, 'start'); } return; }
+    ev.preventDefault();
+    const prev = list[i - 1], at = prev.t.length;
+    prev.t = (prev.t + text).slice(0, LIMITS.listText);
+    list.splice(i, 1);
+    app.touch(); refocus(i - 1, at);
+  } else if (ev.key === 'ArrowUp' && i > 0) { ev.preventDefault(); startEdit(els.get(n.id), 'row:' + (i - 1)); }
+  else if (ev.key === 'ArrowDown' && i < list.length - 1) { ev.preventDefault(); startEdit(els.get(n.id), 'row:' + (i + 1)); }
+}
+// which: 'title' | 'text' | 'row:<i>' | 'row:last'
+export function startEdit(el, which = 'text', pos = 'end') {
+  if (!el) return;
+  const id = el.dataset.id, n = find(id);
+  let f;
+  if (which === 'title') f = el.querySelector('.note-title');
+  else if (which.startsWith('row:')) {
+    const rows = el.querySelectorAll('.li-text');
+    f = which === 'row:last' ? rows[rows.length - 1] : rows[+which.slice(4)];
+  } else f = el.querySelector('.note-text');
   if (!f) return;
+  if (n) beginSession(id);
   el.classList.add('editing');
-  try { f.contentEditable = 'plaintext-only'; } catch (_) {}
-  if (f.contentEditable !== 'plaintext-only') f.contentEditable = 'true';
-  f.focus({preventScroll: true});
-  const r = document.createRange(); r.selectNodeContents(f); r.collapse(false);
-  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  makeEditable(f);
+  caretTo(f, pos);
+}
+function toggleRow(el, n, i) {
+  const b = hist().snap();
+  n.list[i].d = !n.list[i].d;
+  const li = el.querySelector(`.li[data-i="${i}"]`);
+  if (li) { li.classList.toggle('done', n.list[i].d); li.querySelector('.chk').setAttribute('aria-checked', String(n.list[i].d)); }
+  hist().commit(b);
+  app.touch();
+}
+function setKind(n, kind) {
+  if ((n.kind || 'text') === kind) return;
+  if (kind === 'list') {
+    const lines = n.text.split('\n').map(s => s.trim()).filter(Boolean).slice(0, LIMITS.listItems);
+    n.list = (lines.length ? lines : ['']).map(t => {
+      const done = /^(✓|✔|\[x\])\s*/i.test(t);
+      return {t: t.replace(/^(✓|✔|\[x\]|\[ \]|[-•*])\s*/i, '').slice(0, LIMITS.listText), d: done};
+    });
+    n.kind = 'list'; n.text = '';
+  } else {
+    n.text = n.list.filter(r => r.t || r.d).map(r => (r.d ? '✓ ' : '') + r.t).join('\n').slice(0, LIMITS.textLen);
+    delete n.kind; delete n.list;
+  }
 }
 
 /* ---------- Emoji çıkartma (kâğıttan kesilmiş) ---------- */
@@ -168,29 +263,36 @@ function folderSVG(color) {
 }
 function renderFolder(f) {
   const s = FOLDER_SIZES[f.size] || FOLDER_SIZES.m;
-  const label = h('div', {class: 'label', spellcheck: 'false', text: f.name});
-  label.addEventListener('input', () => {
-    f.name = label.innerText.replace(/\n/g, ' ').slice(0, LIMITS.nameLen); app.touch();
+  const lab = h('div', {class: 'label', spellcheck: 'false', text: f.name});
+  lab.addEventListener('input', () => {
+    f.name = lab.innerText.replace(/\n/g, ' ').slice(0, LIMITS.nameLen); app.touch();
   });
-  label.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); label.blur(); } ev.stopPropagation(); });
-  label.addEventListener('blur', () => { label.contentEditable = 'false'; if (!f.name.trim()) { f.name = 'Klasör'; label.textContent = f.name; } app.touch(); });
-  attachDedupe(label);
+  lab.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); lab.blur(); } ev.stopPropagation(); });
+  lab.addEventListener('blur', () => {
+    lab.contentEditable = 'false';
+    if (!f.name.trim()) { f.name = T('Klasör'); lab.textContent = f.name; }
+    app.touch(); endSessionSoon(f.id);
+  });
+  attachDedupe(lab);
   // Renk değeri doğrulanmış bir #rrggbb'dir (state.js), SVG'ye güvenle yazılabilir
   const icon = h('div', {class: 'icon', html: folderSVG(/^#[0-9a-f]{3,8}$/i.test(f.color) ? f.color : FOLDER_COLORS[0])});
-  return h('div', {class: 'item folder' + (f.fid ? '' : ' broken')}, h('div', {class: 'body', vars: {'--s': s + 'px'}}, icon, label));
+  return h('div', {class: 'item folder' + (f.fid ? '' : ' broken')}, h('div', {class: 'body', vars: {'--s': s + 'px'}}, icon, lab));
 }
 
 /* ---------------- Ekleme / silme ---------------- */
 function full() {
-  if (app.S.items.length >= LIMITS.items) { app.ui.toast('Tahta dolu: önce birkaç öğe sil.'); return true; }
+  if (app.S.items.length >= LIMITS.items) { app.ui.toast(T('Tahta dolu: önce birkaç öğe sil.')); return true; }
   return false;
 }
 export function addNote(p) {
   if (full()) return;
+  const b = hist().snap();
   const w = NOTE_SIZES.m;
   const n = {id: uid(), type: 'note', x: p.x - w / 2, y: p.y - 18, z: ++app.S.zTop, rot: +rand(-3.5, 3.5).toFixed(1), size: 'm',
              color: app.S.settings.noteColor, title: '', text: ''};
+  if (app.S.settings.noteKind === 'list') { n.kind = 'list'; n.list = [{t: '', d: false}]; }
   app.S.items.push(n);
+  hist().commit(b);
   const el = render(n);
   pop(el);
   startEdit(el, 'title');
@@ -198,20 +300,24 @@ export function addNote(p) {
 }
 export function addSticker(p) {
   if (full()) return;
+  const b = hist().snap();
   const e = app.S.settings.emoji, Wpx = (STICKER_SIZES.m) * 1.64;
   const st = {id: uid(), type: 'sticker', x: p.x - Wpx / 2, y: p.y - Wpx / 2, z: ++app.S.zTop, rot: +rand(-12, 12).toFixed(1), size: 'm', e};
   app.S.items.push(st);
+  hist().commit(b);
   app.ui.countEmoji(e);
   pop(render(st));
   app.touch();
 }
 export function addFolder(fid, name) {
   if (full()) return null;
+  const b = hist().snap();
   const c = app.S.items.filter(i => i.type === 'folder').length;
   const ctr = app.world.visibleCenter();
   const f = {id: uid(), type: 'folder', x: ctr.x - 50 + (c % 5) * 26, y: ctr.y - 50 + (c % 5) * 22, z: ++app.S.zTop,
-             rot: +rand(-4, 4).toFixed(1), size: 'm', color: FOLDER_COLORS[c % FOLDER_COLORS.length], name: name || 'Klasör', fid};
+             rot: +rand(-4, 4).toFixed(1), size: 'm', color: FOLDER_COLORS[c % FOLDER_COLORS.length], name: name || T('Klasör'), fid};
   app.S.items.push(f);
+  hist().commit(b);
   pop(render(f));
   app.touch();
   return f;
@@ -220,7 +326,10 @@ function pop(el) {
   el.querySelector('.body').animate([{transform: 'rotate(var(--r)) scale(.6)', opacity: 0}, {transform: 'rotate(var(--r)) scale(1)', opacity: 1}],
     {duration: 180, easing: 'cubic-bezier(.3,1.4,.5,1)'});
 }
-export function remove(it) {
+// Silinen öğe "Geri al" ile döner (yardımcıdaki klasör kaydı da yerinde kalır; kullanılmayanları
+// yardımcı program kendisi açılışta temizler)
+export function remove(it, opts = {}) {
+  const b = hist().snap();
   app.S.items = app.S.items.filter(i => i !== it);
   app.arrows.removeFor(it.id);
   const el = els.get(it.id);
@@ -229,21 +338,21 @@ export function remove(it) {
     const a = el.querySelector('.body').animate([{opacity: 1}, {opacity: 0, transform: 'rotate(var(--r)) scale(.7)'}], {duration: 140});
     a.onfinish = () => el.remove();
   }
-  if (it.type === 'folder' && it.fid && !app.S.items.some(i => i.fid === it.fid) && app.helper.ok) {
-    app.store.helperApi.removeFolder(it.fid).catch(() => {});
-  }
+  hist().commit(b);
   app.touch();
+  if (opts.toast !== false) app.ui.undoToast(T('{x} silindi', {x: label(it)}));
 }
 export function welcome() {
-  const p = app.toWorld(Math.min(420, app.view.vw * 0.3), 150);
+  const p = app.toWorld(Math.min(540, app.view.vw * 0.36), 170);
   const n = {id: uid(), type: 'note', welcome: true, x: p.x, y: p.y, z: ++app.S.zTop, rot: -2.5, size: 'm', color: NOTE_COLORS[0],
-             title: 'Merhaba! 👋', text: 'Sol üstteki butona dokun.\nBeni silmek için basılı tut.'};
+             title: T('Merhaba! 👋'), text: T('Sol üstteki butona dokun.\nBeni silmek için basılı tut.')};
   const st = {id: uid(), type: 'sticker', welcome: true, x: p.x + 250, y: p.y + 150, z: ++app.S.zTop, rot: 10, size: 'm', e: '🚀'};
   app.S.items.push(n, st);
   render(n); render(st);
 }
 
 /* ---------------- Basma, sürükleme, uzun basma ---------------- */
+let lockHintT = 0;
 function bindPress(el, it) {
   el.addEventListener('contextmenu', e => { e.preventDefault(); openCtx(el, it); });
   el.addEventListener('pointerdown', e => {
@@ -252,20 +361,28 @@ function bindPress(el, it) {
     if (editing) return;                                     // yazarken imleç serbest
     e.preventDefault();
     if (gesture.interceptStale()) return;
+    app.activity && app.activity();
     const hadCtx = app.ui.closeCtx();
     const ae = document.activeElement; if (ae && ae.isContentEditable) ae.blur();
     if (app.S.tool === 'arrow') { app.arrows.beginAt(app.toWorld(e.clientX, e.clientY), it, e); return; }
     try { el.setPointerCapture(e.pointerId); } catch (_) {}
     it.z = ++app.S.zTop; el.style.zIndex = it.z;
-    const sx = e.clientX, sy = e.clientY, ox = it.x, oy = it.y, s = app.view.s;
-    let moved = false, long = false, done = false;
+    const sx = e.clientX, sy = e.clientY, ox = it.x, oy = it.y, s = app.view.s, downTarget = e.target;
+    let moved = false, long = false, done = false, blocked = false, before = null;
     el.classList.add('holding');
     const timer = setTimeout(() => { long = true; el.classList.remove('holding'); openCtx(el, it); }, LONG_PRESS_MS);
     const move = ev => {
       const dx = ev.clientX - sx, dy = ev.clientY - sy;
-      if (!moved && Math.hypot(dx, dy) > DRAG_SLOP_PX) {
+      if (!moved && !blocked && Math.hypot(dx, dy) > DRAG_SLOP_PX) {
+        clearTimeout(timer);
+        if (it.locked) {                                     // sabitlenmiş: taşınmaz
+          blocked = true; el.classList.remove('holding');
+          el.querySelector('.body').animate([{translate: '0 0'}, {translate: '-5px 0'}, {translate: '5px 0'}, {translate: '0 0'}], {duration: 220});
+          if (Date.now() - lockHintT > 8000) { lockHintT = Date.now(); app.ui.toast(T('Sabitlendi. Taşımak için basılı tut → Sabitlemeyi kaldır.')); }
+          return;
+        }
         // Uzun basma menüsü açıldıktan sonra da sürüklenebilir: menü kapanır, sürükleme başlar
-        moved = true; clearTimeout(timer);
+        moved = true; before = hist().snap();
         if (long) { app.ui.closeCtx(); long = false; }
         el.classList.remove('holding'); el.classList.add('dragging');
       }
@@ -281,9 +398,9 @@ function bindPress(el, it) {
       clearTimeout(timer);
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', finish); el.removeEventListener('pointercancel', finish);
       el.classList.remove('holding', 'dragging');
-      if (moved) { app.touch(); return; }
-      if (long || hadCtx || ev.type !== 'pointerup') { app.touch(false); return; }
-      tap(el, it, ev);
+      if (moved) { hist().commit(before); app.touch(); return; }
+      if (blocked || long || hadCtx || ev.type !== 'pointerup') { app.touch(false); return; }
+      tap(el, it, {target: downTarget});        // yakalama yüzünden bırakma olayı öğenin kendisine gelir
     };
     const cancel = () => {
       if (done) return; done = true;
@@ -299,54 +416,77 @@ function bindPress(el, it) {
 }
 
 function tap(el, it, ev) {
-  if (it.type === 'note') startEdit(el, ev.target.closest('.note-title') ? 'title' : 'text');
+  if (it.type === 'note') {
+    if (it.kind === 'list') {
+      const li = ev.target.closest && ev.target.closest('.li');
+      if (ev.target.closest && ev.target.closest('.chk') && li) { toggleRow(el, it, +li.dataset.i); return; }
+      if (ev.target.closest && ev.target.closest('.note-title')) { startEdit(el, 'title'); return; }
+      startEdit(el, li ? 'row:' + li.dataset.i : 'row:last');
+      return;
+    }
+    startEdit(el, ev.target.closest('.note-title') ? 'title' : 'text');
+  }
   else if (it.type === 'folder') openFolder(el, it);
   else el.querySelector('.body').animate([{transform: 'rotate(var(--r)) scale(1)'}, {transform: 'rotate(var(--r)) scale(1.12)'}, {transform: 'rotate(var(--r)) scale(1)'}], {duration: 220});
 }
 
 async function openFolder(el, f) {
-  if (!app.helper.ok) { app.ui.toast('Klasörleri açmak için yardımcı program gerekli (helper/install.cmd).'); return; }
-  if (!f.fid) { app.ui.toast('Bu simge bir klasöre bağlı değil. Basılı tut → Klasörü değiştir.'); return; }
+  if (!app.helper.ok) { app.ui.toast(T('Klasörleri açmak için yardımcı program gerekli (helper/install.cmd).')); return; }
+  if (!f.fid) { app.ui.toast(T('Bu simge bir klasöre bağlı değil. Basılı tut → Klasörü değiştir.')); return; }
   el.querySelector('.body').animate([{transform: 'rotate(var(--r)) scale(1)'}, {transform: 'rotate(var(--r)) scale(.92)'}, {transform: 'rotate(var(--r)) scale(1)'}], {duration: 200});
   try {
     const ok = await app.store.helperApi.openFolder(f.fid);
-    if (!ok) app.ui.toast('Klasör bulunamadı. Taşınmış ya da silinmiş olabilir.');
-  } catch (_) { app.ui.toast('Yardımcı programa ulaşılamadı.'); }
+    if (!ok) app.ui.toast(T('Klasör bulunamadı. Taşınmış ya da silinmiş olabilir.'));
+  } catch (_) { app.ui.toast(T('Yardımcı programa ulaşılamadı.')); }
 }
 
 /* ---------------- Uzun basma menüleri ---------------- */
+// Menüdeki her değişiklik tek bir geri alma adımıdır
+function change(it, fn) {
+  const b = hist().snap();
+  fn();
+  rerender(it);
+  hist().commit(b);
+  app.touch();
+  openCtx(els.get(it.id), it);
+}
 function openCtx(el, it) {
   const U = app.ui;
   U.openCtx(el, menu => {
     if (it.type === 'note') {
-      menu.append(U.title('Not rengi'), U.swatchRow(NOTE_COLORS, it.color, c => { it.color = c; rerender(it); app.touch(); openCtx(els.get(it.id), it); }, {paper: true}));
+      menu.append(U.title(T('Not rengi')), U.swatchRow(NOTE_COLORS, it.color, c => change(it, () => { it.color = c; }), {paper: true}));
+      menu.append(U.title(T('Tür')), U.seg([['text', T('Metin')], ['list', T('Yapılacaklar')]], it.kind === 'list' ? 'list' : 'text',
+        v => change(it, () => setKind(it, v))));
     } else if (it.type === 'sticker') {
-      menu.append(U.title('Emoji değiştir'), U.emojiPicker(it.e, e2 => { it.e = e2; U.countEmoji(e2); rerender(it); app.touch(); openCtx(els.get(it.id), it); }));
+      menu.append(U.title(T('Emoji değiştir')), U.emojiPicker(it.e, e2 => { U.countEmoji(e2); change(it, () => { it.e = e2; }); }));
     } else {
       menu.append(U.row(
-        U.textButton(ICONS.open, 'Aç', () => { U.closeCtx(); openFolder(els.get(it.id), it); }),
-        U.textButton(ICONS.edit, 'Adını değiştir', () => {
+        U.textButton(ICONS.open, T('Aç'), () => { U.closeCtx(); openFolder(els.get(it.id), it); }),
+        U.textButton(ICONS.edit, T('Adını değiştir'), () => {
           U.closeCtx(); const lab = els.get(it.id).querySelector('.label');
-          try { lab.contentEditable = 'plaintext-only'; } catch (_) { lab.contentEditable = 'true'; }
+          beginSession(it.id);
+          makeEditable(lab);
           lab.focus(); const r = document.createRange(); r.selectNodeContents(lab); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
         })));
-      menu.append(U.textButton(ICONS.folder, 'Klasörü değiştir', async () => {
+      menu.append(U.textButton(ICONS.folder, T('Klasörü değiştir'), async () => {
         U.closeCtx();
         const res = await app.ui.pickFolder(); if (!res) return;
-        const oldName = it.name, oldFid = it.fid;
-        it.fid = res.id; if (!oldName || oldName === 'Klasör' || oldName === (res.prevName || '')) it.name = res.name;
-        rerender(it); app.touch();
-        if (oldFid && oldFid !== it.fid && !app.S.items.some(i => i.fid === oldFid)) app.store.helperApi.removeFolder(oldFid).catch(() => {});
+        const b = hist().snap();
+        const oldName = it.name;
+        it.fid = res.id; if (!oldName || oldName === 'Klasör' || oldName === 'Folder' || oldName === (res.prevName || '')) it.name = res.name;
+        rerender(it); hist().commit(b); app.touch();
       }));
-      menu.append(U.title('Renk'), U.swatchRow(FOLDER_COLORS, it.color, c => { it.color = c; rerender(it); app.touch(); openCtx(els.get(it.id), it); }));
+      menu.append(U.title(T('Renk')), U.swatchRow(FOLDER_COLORS, it.color, c => change(it, () => { it.color = c; })));
     }
-    menu.append(U.title('Boyut'), U.seg([['s', 'Küçük'], ['m', 'Orta'], ['l', 'Büyük']], it.size, v => {
+    menu.append(U.title(T('Boyut')), U.seg([['s', T('Küçük')], ['m', T('Orta')], ['l', T('Büyük')]], it.size, v => change(it, () => {
       if (it.type === 'sticker') {           // merkez sabit kalsın
-        const b = box(it), c = {x: b.x + b.w / 2, y: b.y + b.h / 2}, W = (STICKER_SIZES[v]) * 1.64;
+        const bx = box(it), c = {x: bx.x + bx.w / 2, y: bx.y + bx.h / 2}, W = (STICKER_SIZES[v]) * 1.64;
         it.x = c.x - W / 2; it.y = c.y - W / 2;
       }
-      it.size = v; rerender(it); app.touch(); openCtx(els.get(it.id), it);
-    }));
+      it.size = v;
+    })));
+    menu.append(U.textButton(it.locked ? ICONS.unpin : ICONS.pin, it.locked ? T('Sabitlemeyi kaldır') : T('Sabitle (taşınmasın)'),
+      () => change(it, () => { if (it.locked) delete it.locked; else it.locked = true; }), 'wide'));
     menu.append(U.deleteButton(() => { U.closeCtx(); remove(it); }));
   });
 }

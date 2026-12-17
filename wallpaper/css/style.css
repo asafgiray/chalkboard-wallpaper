@@ -17,7 +17,11 @@ canvas,img,svg{display:block}
 #gif{pointer-events:none;background-position:center}
 #gif[hidden]{display:none}
 #stage{position:fixed;left:0;top:0;transform-origin:0 0;contain:layout size}
-#inkimg,#ink,#surface,#arrows{position:absolute;left:0;top:0}
+#inkimg,#ink,#surface,#arrows,#shape-preview{position:absolute;left:0;top:0}
+#shape-preview{pointer-events:none;overflow:visible;width:1px;height:1px;display:none}
+#shape-preview path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none}
+/* odak modu: tahtadaki her şey gizli, yalnız arka plan ve menü */
+body.focus #stage,body.focus #ring{visibility:hidden}
 #inkimg,#ink{pointer-events:none}
 #ink{visibility:hidden}
 #inkimg{visibility:hidden}
@@ -30,8 +34,8 @@ canvas,img,svg{display:block}
 .arrow .head{stroke-width:1.5;stroke-linejoin:round;opacity:.94}
 .arrow .hit{fill:none;stroke:transparent;stroke-width:20;pointer-events:stroke;cursor:pointer}
 /* çizim araçlarıyla tahtaya çizerken oklar engel olmasın */
-body[data-tool="pen"] .arrow .hit,body[data-tool="chalk"] .arrow .hit,body[data-tool="eraser"] .arrow .hit,
-body[data-tool="note"] .arrow .hit,body[data-tool="emoji"] .arrow .hit{pointer-events:none}
+body[data-tool="pen"] .arrow .hit,body[data-tool="chalk"] .arrow .hit,body[data-tool="eraser"] .arrow .hit,body[data-tool="marker"] .arrow .hit,
+body[data-tool="shape"] .arrow .hit,body[data-tool="note"] .arrow .hit,body[data-tool="emoji"] .arrow .hit{pointer-events:none}
 .arrow.temp .line{stroke-dasharray:2 9;opacity:.8}
 
 /* ---------- Öğeler ---------- */
@@ -55,6 +59,21 @@ body[data-tool="note"] .arrow .hit,body[data-tool="emoji"] .arrow .hit{pointer-e
 .note-title:empty::before{content:attr(data-ph);opacity:0}
 .note.editing .note-title:empty::before,.note:hover .note-title:empty::before{opacity:.3}
 .note-text:empty::before{content:attr(data-ph);opacity:.35}
+/* Yapılacaklar listesi */
+.note-list{flex:1;display:flex;flex-direction:column;gap:calc(var(--w)*.012);padding:calc(var(--w)*.045) calc(var(--w)*.07) calc(var(--w)*.07)}
+.li{display:flex;align-items:flex-start;gap:calc(var(--w)*.04)}
+.chk{flex:none;width:calc(var(--w)*.075);height:calc(var(--w)*.075);margin-top:calc(var(--w)*.03);border:calc(var(--w)*.008) solid #2a2722;border-radius:calc(var(--w)*.016);
+  cursor:pointer;opacity:.75;background-repeat:no-repeat;background-position:center;background-size:80%}
+.li.done .chk{opacity:.55;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2 2L8.2 2.8' fill='none' stroke='%232a2722' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.li-text{flex:1;min-width:0;font-family:var(--hand-font);font-size:calc(var(--w)*.092);line-height:1.22;color:#2a2722;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;outline:none}
+.li.done .li-text{text-decoration:line-through;opacity:.5}
+.li-text:empty::before{content:attr(data-ph);opacity:.32}
+.note.editing .li-text[contenteditable]{user-select:text;-webkit-user-select:text;cursor:text}
+/* Sabitlenmiş öğe */
+.item .pin{position:absolute;top:-9px;right:-7px;width:20px;height:20px;border-radius:50%;background:#e2483d;color:#fff;display:grid;place-items:center;
+  box-shadow:0 2px 4px rgba(0,0,0,.45);pointer-events:none;opacity:.9}
+.item .pin svg{width:12px;height:12px;stroke-width:2.2}
+.sticker .pin{top:6px;right:6px}
 
 /* Çıkartma */
 .sticker.dragging .body{filter:drop-shadow(0 10px 10px rgba(0,0,0,.35))}
@@ -77,12 +96,27 @@ body[data-tool="note"] .arrow .hit,body[data-tool="emoji"] .arrow .hit{pointer-e
 /* ---------- Menü ---------- */
 #ui{position:fixed;left:18px;top:18px;z-index:100000;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 #ui.right{left:auto;right:18px;align-items:flex-end}
+.fabs{display:flex;align-items:center;gap:8px}
+#ui.right .fabs{flex-direction:row-reverse}
+#eye{width:34px;height:34px;border-radius:11px;color:var(--ui-dim);display:grid;place-items:center;cursor:pointer;padding:0;opacity:.55;transition:opacity .15s,color .15s}
+#eye svg{width:18px;height:18px}
+#eye:hover,#eye.on{opacity:1;color:var(--ui-text)}
+#fab.armed{box-shadow:0 0 0 2px var(--b,var(--accent)),0 14px 40px rgba(0,0,0,.5)}
 .glass{background:var(--ui-bg);border:1px solid var(--ui-line);box-shadow:0 14px 40px rgba(0,0,0,.5)}
 #fab{width:46px;height:46px;border-radius:14px;color:var(--ui-text);display:grid;place-items:center;cursor:pointer;position:relative;padding:0;transition:transform .15s}
 #fab:active{transform:scale(.93)}
 #fab .badge{position:absolute;right:5px;bottom:5px;width:9px;height:9px;border-radius:50%;background:var(--b,transparent);box-shadow:0 0 0 2px #1a1b1d;display:none}
 #fab.has-badge .badge{display:block}
 #panel{border-radius:16px;padding:7px;animation:pop .16s ease-out}
+.phead{display:flex;align-items:center;gap:4px;padding:0 0 7px;margin-bottom:7px;border-bottom:1px solid var(--ui-line)}
+.phead .grow{flex:1}
+#board-chip{display:flex;align-items:center;gap:7px;max-width:240px;border:0;background:rgba(255,255,255,.06);color:var(--ui-text);border-radius:9px;
+  padding:6px 10px;font:600 12.5px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+#board-chip:hover,#board-chip.on{background:rgba(255,255,255,.12)}
+#board-chip .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#board-chip .dot{width:8px;height:8px;border-radius:50%;background:#7fdc9a;flex:none}
+#board-chip .car{color:var(--ui-dim);font-size:10px}
+.icon-btn:disabled{opacity:.3;cursor:default}
 #panel[hidden],#ctx[hidden],#toast[hidden]{display:none}
 @keyframes pop{from{opacity:0;transform:scale(.95) translateY(-4px)}to{opacity:1;transform:none}}
 .tools{display:flex;gap:3px;align-items:center}
@@ -92,7 +126,7 @@ body[data-tool="note"] .arrow .hit,body[data-tool="emoji"] .arrow .hit{pointer-e
 .tools button.on{color:#141414;background:var(--accent)}
 svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 button svg{width:21px;height:21px}
-.sub{width:302px;margin-top:7px;padding:10px 3px 3px;border-top:1px solid var(--ui-line);display:flex;flex-direction:column;gap:10px}
+.sub{width:100%;min-width:302px;max-width:380px;margin-top:7px;padding:10px 3px 3px;border-top:1px solid var(--ui-line);display:flex;flex-direction:column;gap:10px}
 .sub[hidden]{display:none}
 .sub.settings{max-height:calc(100vh - 110px);overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
 .sub-title{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--ui-dim)}
@@ -125,6 +159,26 @@ button svg{width:21px;height:21px}
 .seg{display:flex;gap:4px}
 .seg button{flex:1;min-height:30px;border:0;border-radius:8px;background:rgba(255,255,255,.07);color:var(--ui-dim);font:600 12px "Segoe UI",system-ui,sans-serif;cursor:pointer;padding:4px 6px}
 .seg button.on{background:var(--accent);color:#141414}
+.seg button.ic{display:flex;align-items:center;justify-content:center;gap:5px}
+.seg button.ic svg{width:16px;height:16px}
+.txt:disabled{opacity:.4;cursor:default}
+.txt.primary{background:var(--accent);color:#141414}
+/* Tahtalar */
+.board-list{display:flex;flex-direction:column;gap:4px}
+.brow{display:flex;align-items:center;gap:4px;border-radius:10px;background:rgba(255,255,255,.04);padding:2px}
+.brow.on{background:rgba(255,255,255,.1)}
+.bname{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--ui-text);font:500 13px "Segoe UI",system-ui,sans-serif;
+  padding:7px 8px;cursor:pointer;text-align:left;border-radius:8px}
+.bname .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bdot{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--ui-dim);flex:none}
+.bdot.on{background:#7fdc9a;border-color:#7fdc9a}
+.brow.editing{padding:4px 6px}
+.bname-input{flex:1;min-width:0;border:0;outline:none;border-radius:7px;padding:6px 8px;background:rgba(0,0,0,.35);color:#fff;font:500 13px "Segoe UI",system-ui,sans-serif;user-select:text;-webkit-user-select:text}
+.icon-btn.del{color:#ff9a9a}
+.icon-btn.del.armed{width:auto;padding:0 8px;background:#d64545;color:#fff}
+.icon-btn .sure{font:600 11.5px "Segoe UI",system-ui,sans-serif}
+.confirm{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;background:rgba(255,190,90,.1);border:1px solid rgba(255,190,90,.25)}
+.confirm .ctext{font-size:12.5px;line-height:1.4;color:var(--ui-text)}
 
 /* Emoji seçici */
 .emojis{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
@@ -171,7 +225,10 @@ input[type=range]{flex:1;accent-color:var(--accent)}
 
 /* ---------- Bildirim ---------- */
 #toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:100002;max-width:min(460px,90vw);padding:10px 14px;border-radius:12px;
-  background:rgba(24,25,27,.96);color:var(--ui-text);font:500 13px/1.4 "Segoe UI",system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none}
+  background:rgba(24,25,27,.96);color:var(--ui-text);font:500 13px/1.4 "Segoe UI",system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;
+  display:flex;align-items:center;gap:12px}
+#toast.has-action{pointer-events:auto}
+#toast .tbtn{border:0;background:var(--accent);color:#141414;font:700 12.5px "Segoe UI",system-ui,sans-serif;padding:6px 11px;border-radius:8px;cursor:pointer;white-space:nowrap}
 #toast.show{animation:toast .2s ease-out}
 @keyframes toast{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 

@@ -8,6 +8,7 @@ import {app} from './app.js';
 import {$, uid} from './util.js';
 import {MAGNET_PX, LONG_PRESS_MS, DRAG_SLOP_PX, LIMITS, ARROW_WIDTHS} from './config.js';
 import * as gesture from './gesture.js';
+import {T} from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 let svg, temp = null;
@@ -112,16 +113,19 @@ export function removeFor(id) {
   app.S.arrows = keep;
 }
 function removeArrow(a) {
+  const b = app.history.snap();
   app.S.arrows = app.S.arrows.filter(o => o !== a);
   const n = nodes.get(a.id); if (n) n.g.remove(); nodes.delete(a.id);
   // ters yönlü ok varsa artık kıvrılmasına gerek yok
   for (const o of app.S.arrows) if (o.a.item && o.a.item === a.b.item && o.b.item === a.a.item) paint(o);
+  app.history.commit(b);
   app.touch();
+  app.ui.undoToast(T('Ok silindi'));
 }
 
 /* ---------------- Ok çekme ---------------- */
 export function beginAt(p, item, e) {
-  if (app.S.arrows.length >= LIMITS.arrows) { app.ui.toast('Çok fazla ok var: önce birkaçını sil.'); return; }
+  if (app.S.arrows.length >= LIMITS.arrows) { app.ui.toast(T('Çok fazla ok var: önce birkaçını sil.')); return; }
   const S = app.S.settings.arrow;
   const start = item ? {item: item.id} : {x: p.x, y: p.y};
   const proto = {id: 'temp', a: start, b: {x: p.x, y: p.y}, color: S.color, width: S.width, curve: S.curve};
@@ -156,9 +160,11 @@ export function beginAt(p, item, e) {
     cleanup();
     if (a.item && b.item === a.item) return;
     if (!a.item && !b.item && Math.hypot(a.x - b.x, a.y - b.y) < 24) return;
-    if (a.item && b.item && app.S.arrows.some(o => o.a.item === a.item && o.b.item === b.item)) { app.ui.toast('Bu iki öğe arasında zaten ok var.'); return; }
+    if (a.item && b.item && app.S.arrows.some(o => o.a.item === a.item && o.b.item === b.item)) { app.ui.toast(T('Bu iki öğe arasında zaten ok var.')); return; }
     const arrow = {id: uid(), a, b, color: proto.color, width: proto.width, curve: proto.curve};
+    const before = app.history.snap();
     app.S.arrows.push(arrow);
+    app.history.commit(before);
     build(arrow);
     for (const o of app.S.arrows) if (o !== arrow && o.a.item && o.a.item === b.item && o.b.item === a.item) paint(o);
     app.touch();
@@ -191,13 +197,14 @@ function bindPress(n, a) {
 }
 function openMenu(n, a, x, y) {
   const U = app.ui;
+  const change = fn => { const b = app.history.snap(); fn(); paint(a); app.history.commit(b); app.touch(); openMenu(n, a, x, y); };
   U.openCtxAt(x, y, m => {
-    m.append(U.title('Ok rengi'), U.swatchRow(app.ui.palette('arrow'), a.color, c => { a.color = c; paint(a); app.touch(); openMenu(n, a, x, y); }));
-    m.append(U.title('Biçim'), U.seg([['0', 'Düz'], ['1', 'Kıvrık']], a.curve ? '1' : '0', v => { a.curve = v === '1'; paint(a); app.touch(); openMenu(n, a, x, y); }));
-    m.append(U.title('Kalınlık'), U.seg(ARROW_WIDTHS.map((w, i) => [String(w), ['İnce', 'Orta', 'Kalın'][i]]), String(a.width), v => { a.width = +v; paint(a); app.touch(); openMenu(n, a, x, y); }));
-    m.append(U.textButton(app.ui.icon('swap'), 'Yönünü çevir', () => {
-      if (a.a.item && a.b.item && app.S.arrows.some(o => o !== a && o.a.item === a.b.item && o.b.item === a.a.item)) { U.toast('Ters yönde zaten bir ok var.'); return; }
-      [a.a, a.b] = [a.b, a.a]; paint(a); app.touch(); U.closeCtx();
+    m.append(U.title(T('Ok rengi')), U.swatchRow(app.ui.palette('arrow'), a.color, c => change(() => { a.color = c; })));
+    m.append(U.title(T('Biçim')), U.seg([['0', T('Düz')], ['1', T('Kıvrık')]], a.curve ? '1' : '0', v => change(() => { a.curve = v === '1'; })));
+    m.append(U.title(T('Kalınlık')), U.seg(ARROW_WIDTHS.map((w, i) => [String(w), [T('İnce'), T('Orta'), T('Kalın')][i]]), String(a.width), v => change(() => { a.width = +v; })));
+    m.append(U.textButton(app.ui.icon('swap'), T('Yönünü çevir'), () => {
+      if (a.a.item && a.b.item && app.S.arrows.some(o => o !== a && o.a.item === a.b.item && o.b.item === a.a.item)) { U.toast(T('Ters yönde zaten bir ok var.')); return; }
+      const b = app.history.snap(); [a.a, a.b] = [a.b, a.a]; paint(a); app.history.commit(b); app.touch(); U.closeCtx();
     }));
     m.append(U.deleteButton(() => { U.closeCtx(); removeArrow(a); }));
   });

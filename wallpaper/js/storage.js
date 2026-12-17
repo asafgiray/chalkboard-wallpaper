@@ -1,8 +1,16 @@
-// Kayıt ve eşitleme: tarayıcı deposu (IndexedDB) + yardımcı programın disk yedeği.
+// Kayıt ve eşitleme: tarayıcı deposu (IndexedDB) + yardımcı programın disk kopyası.
+//
+// Tahtalar (en fazla 10) ayrı ayrı saklanır; bellekte yalnız etkin tahta durur.
+//   IndexedDB:  'index' -> dizin + genel ayarlar,  'board:<id>' -> {meta, ink(PNG Blob)}
+//   Yardımcı:   /index, /board/<id>, /board/<id>/ink   (%LOCALAPPDATA%\ChalkboardWallpaper\data\boards)
+// Lively, tarayıcı deposunu her açılışta sıfırlayabildiği için asıl kalıcı kopya yardımcı programdadır.
+// Her tahtada "updated" zamanı vardır; iki kopya ayrışınca yenisi kazanır.
 import {app} from './app.js';
-import {HELPER, HELPER_MIN_VERSION} from './config.js';
+import {HELPER, HELPER_MIN_VERSION, LIMITS, APP_VERSION} from './config.js';
 import {fetchT, debounce} from './util.js';
-import {sanitize, serialize, newState} from './state.js';
+import {sanitizeBoard, serializeBoard, sanitizeIndex, serializeIndex, cleanSettings, newBoard, newBoardId,
+        parseBackup, pngFromBase64} from './state.js';
+import {T, setSystemLang} from './i18n.js';
 
 /* ---------------- IndexedDB ---------------- */
 const idb = (() => {
@@ -17,6 +25,7 @@ const idb = (() => {
     t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
   return {get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k))};
 })();
+const idbGet = k => idb.get(k).catch(() => null);
 
 /* ---------------- Yardımcı program istemcisi ---------------- */
 const H = app.helper;
@@ -32,70 +41,117 @@ async function call(path, opts = {}, ms = 4000) {
 }
 const post = (path, body, ms) => call(path, {method: 'POST', headers: {'Content-Type': 'text/plain'}, body}, ms);
 const postJSON = (path, obj, ms) => post(path, JSON.stringify(obj), ms);
+const v4 = () => H.ok && H.paired && H.version >= HELPER_MIN_VERSION;
 
 async function ping() {
   const j = await (await call('/ping', {}, 2500)).json();
   H.ok = true; H.paired = true;
   H.version = j.version | 0 || 2;
   H.lockscreen = !!j.lockscreen;
+  if (typeof j.lang === 'string' && /^[a-z]{2,3}$/i.test(j.lang) && j.lang !== H.lang) {
+    H.lang = j.lang; setSystemLang(j.lang); app.onSystemLang && app.onSystemLang();
+  }
   app.ui && app.ui.refreshStatus();
   return j;
 }
 function lost() { if (H.ok) { H.ok = false; app.ui && app.ui.refreshStatus(); } }
 
-// Disk yedeğini oku: {meta, ink} (ink: Blob, dataURL ya da null)
-async function fetchRemote() {
-  await ping();
-  const r = await call('/state', {}, 6000);
+async function getJSON(path, ms = 6000) {
+  const r = await call(path, {}, ms);
   if (r.status !== 200) return null;
-  const j = await r.json();
+  try { return await r.json(); } catch (_) { return null; }
+}
+async function getBlob(path, ms = 20000) {
+  const r = await call(path, {}, ms);
+  return r.status === 200 ? r.blob() : null;
+}
+async function readRemoteBoard(id) {
+  if (!v4()) return null;
+  const meta = await getJSON(`/board/${id}`);
+  if (!meta) return null;
+  let ink = null; try { ink = await getBlob(`/board/${id}/ink`); } catch (_) {}
+  return {meta, ink};
+}
+async function pushBoard(meta, ink) {
+  if (ink) await post(`/board/${meta.id}/ink`, ink, 60000);
+  await postJSON(`/board/${meta.id}`, meta, 15000);
+}
+// Sürüm 1-3 yardımcısının tek tahtalık kopyası (taşıma için)
+async function readLegacyRemote() {
+  const j = await getJSON('/state');
   if (!j || !j.updated) return null;
   let ink = null;
-  if (typeof j.ink === 'string' && j.ink.startsWith('data:image/png;base64,')) ink = j.ink;   // eski biçim
-  else if (H.version >= HELPER_MIN_VERSION) {
-    try { const ri = await call('/ink', {}, 15000); if (ri.status === 200) ink = await ri.blob(); } catch (_) {}
-  }
+  if (typeof j.ink === 'string' && j.ink.startsWith('data:image/png;base64,')) ink = j.ink;
+  else { try { ink = await getBlob('/ink'); } catch (_) {} }
   delete j.ink;
   return {meta: j, ink};
 }
 
+/* ---------------- Dizin ---------------- */
+let IX = null;                         // {v, updated, active, boards, settings}
+export const index = () => IX;
+const boardName = n => T('Tahta {n}', {n});
+function freshIndex(boardId) {
+  return {v: 4, updated: 0, active: boardId, boards: [{id: boardId, name: boardName(1), updated: 0}], settings: cleanSettings(null)};
+}
+// Eski (tek tahtalı) veriden dizin + tahta
+function fromLegacy(rec) {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const id = newBoardId();
+  const meta = sanitizeBoard({...rec.meta, id}, innerWidth, innerHeight, dpr);
+  if (!meta) return null;
+  meta.name = boardName(1);
+  const ix = {v: 4, updated: meta.updated, active: id, boards: [{id, name: meta.name, updated: meta.updated}],
+              settings: cleanSettings(rec.meta.settings)};
+  return {ix, rec: {meta, ink: rec.ink}};
+}
+function entry(id) { return IX.boards.find(b => b.id === id); }
+
 /* ---------------- Kaydetme ---------------- */
-let editedSinceLoad = false, loadedFrom = 'fresh', loadedUpdated = 0, pushedInk = -1;
+let editedSinceLoad = false, loadedFrom = 'fresh', loadedIxUpdated = 0;
+const pushedInk = new Map();          // tahta id -> gönderilen mürekkep sürümü
 
 export function touch(content = true) {
-  const S = app.S;
-  S.updated = Date.now();
+  const S = app.S; if (!S || !IX) return;
+  const now = Date.now();
+  S.updated = now; IX.updated = now;
+  const e = entry(S.id); if (e) { e.updated = now; e.name = S.name; }
   if (content) editedSinceLoad = true;
-  saveLocal();
-  pushHelper();
-  if (content) sendSnapshot();
+  saveLocal(); pushHelper();
+  sendSnapshot();
+}
+// Yalnız dizin/ayar değişti (tahta içeriği değil)
+function touchIndex() {
+  IX.updated = Date.now();
+  saveLocal(); pushHelper();
 }
 
-const saveLocal = debounce(async () => {
+async function saveLocalNow() {
+  const S = app.S; if (!S || !IX) return;
   try {
+    await idb.set('index', serializeIndex(IX));
     const ink = await app.ink.getBlob();
-    await idb.set('state', {meta: serialize(app.S), ink});
+    if (app.S === S) await idb.set('board:' + S.id, {meta: serializeBoard(S), ink});
   } catch (err) { console.warn('Kayıt hatası', err); }
-}, 1200);
+}
+const saveLocal = debounce(saveLocalNow, 1200);
 
-const pushHelper = debounce(async () => {
-  if (!H.ok || !H.synced || !H.paired) return;
+async function pushHelperNow() {
+  if (!v4() || !H.synced) return;
+  const S = app.S; if (!S || !IX) return;
   try {
     const v = app.ink.versionNow();
-    if (H.version >= HELPER_MIN_VERSION) {
-      if (v !== pushedInk) {
-        const blob = await app.ink.getBlob();
-        await post('/ink', blob, 30000);
-        pushedInk = v;
-      }
-      await postJSON('/state', serialize(app.S), 10000);
-    } else {
-      const blob = await app.ink.getBlob();                         // eski yardımcı: mürekkep JSON içinde
-      const ink = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
-      await postJSON('/state', {...serialize(app.S), ink}, 30000);
+    if (pushedInk.get(S.id) !== v) {
+      const blob = await app.ink.getBlob();
+      if (app.S !== S) return;
+      await post(`/board/${S.id}/ink`, blob, 60000);
+      pushedInk.set(S.id, v);
     }
+    await postJSON(`/board/${S.id}`, serializeBoard(S), 15000);
+    await postJSON('/index', serializeIndex(IX), 8000);
   } catch (_) { lost(); }
-}, 3000);
+}
+const pushHelper = debounce(pushHelperNow, 3000);
 
 const sendSnapshot = debounce(async () => {
   if (!H.ok || !H.paired || app.paused) return;
@@ -106,51 +162,121 @@ const sendSnapshot = debounce(async () => {
 }, 3000);
 
 export async function flush() {
-  saveLocal.flush(); pushHelper.flush();
+  await Promise.all([saveLocal.flush(), pushHelper.flush()]);
 }
 
-/* ---------------- Yükleme ---------------- */
-async function applyState(meta, inkSrc) {
+/* ---------------- Tahtayı belleğe alma ---------------- */
+async function applyBoard(meta, inkSrc, id) {
   const keepTool = app.S ? app.S.tool : null;
+  const wasLight = app.S ? app.bg.theme().light : null;
   const dpr = Math.max(1, window.devicePixelRatio || 1);
-  const S = sanitize(meta, innerWidth, innerHeight, dpr) || newState(innerWidth, innerHeight, dpr);
+  const S = (meta && sanitizeBoard({...meta, id}, innerWidth, innerHeight, dpr)) || newBoard(innerWidth, innerHeight, dpr, '', id);
+  const e = entry(id);
+  S.name = (e && e.name) || S.name || boardName(1);
   S.tool = keepTool;
+  S.settings = IX.settings;
   app.S = S;
+  if (wasLight !== null && app.remapPalette) app.remapPalette(wasLight, app.bg.theme().light);
   S.world.R = app.ink.setup(S.world.w, S.world.h, S.world.R);
   await app.ink.loadFrom(inkSrc);
   app.bg.apply();
   app.layout();
   app.items.renderAll();
   app.arrows.renderAll();
-  app.bg.refreshGif();
+  app.history && app.history.clear();
+  app.bg.ensureGif();
   app.ui && app.ui.refresh();
 }
+// Bir tahtanın en yeni kopyası (yerel ya da yardımcı)
+async function readBest(id) {
+  const local = await idbGet('board:' + id);
+  let remote = null;
+  try { remote = await readRemoteBoard(id); } catch (_) {}
+  const lu = local && local.meta ? local.meta.updated || 0 : -1, ru = remote ? remote.meta.updated || 0 : -1;
+  if (remote && ru >= lu) return {...remote, from: 'remote'};
+  if (local && local.meta) return {...local, from: 'local'};
+  return null;
+}
+async function loadActive() {
+  const id = IX.active;
+  const rec = await readBest(id);
+  await applyBoard(rec && rec.meta, rec && rec.ink, id);
+  if (rec && rec.from === 'remote') pushedInk.set(id, app.ink.versionNow());
+  else pushedInk.delete(id);
+  return rec;
+}
 
+/* ---------------- Açılış ---------------- */
 export async function load() {
-  let local = null, remote = null;
-  try { local = await idb.get('state'); } catch (_) {}
-  try { remote = await fetchRemote(); } catch (_) {}
-  const lu = local && local.meta ? local.meta.updated || 0 : 0, ru = remote ? remote.meta.updated || 0 : 0;
-  if (remote && ru >= lu) { await applyState(remote.meta, remote.ink); loadedFrom = 'remote'; saveLocal(); }
-  else if (local && local.meta) { await applyState(local.meta, local.ink || null); loadedFrom = 'local'; }
-  else { await applyState(null, null); app.items.welcome(); loadedFrom = 'fresh'; }
-  loadedUpdated = app.S.updated;
-  if (H.ok) {
+  let localIx = sanitizeIndex(await idbGet('index'));
+  let remoteIx = null, legacyRemote = null;
+  try {
+    await ping();
+    if (v4()) remoteIx = sanitizeIndex(await getJSON('/index'));
+    // eski (sürüm 1-3) yardımcı ya da henüz taşınmamış veri: eski tek tahtayı göster
+    if (!remoteIx && H.ok && H.paired) legacyRemote = await readLegacyRemote();
+  } catch (_) {}
+  // eski sürümün yerel kaydı
+  if (!localIx) {
+    const old = await idbGet('state');
+    if (old && old.meta) {
+      const m = fromLegacy(old);
+      if (m) { localIx = m.ix; await idb.set('board:' + m.rec.meta.id, m.rec).catch(() => {}); await idb.set('index', serializeIndex(localIx)).catch(() => {}); }
+    }
+  }
+  if (remoteIx && (!localIx || remoteIx.updated >= localIx.updated)) { IX = mergeIndex(remoteIx, localIx); loadedFrom = 'remote'; }
+  else if (localIx) { IX = localIx; loadedFrom = 'local'; }
+  else if (legacyRemote) {
+    const m = fromLegacy(legacyRemote);
+    if (m) { IX = m.ix; await idb.set('board:' + m.rec.meta.id, m.rec).catch(() => {}); loadedFrom = 'local'; }
+  }
+  if (!IX) { IX = freshIndex(newBoardId()); loadedFrom = 'fresh'; }
+  app.applySettings && app.applySettings();
+  const rec = await loadActive();
+  if (!rec && loadedFrom === 'fresh') app.items.welcome();
+  if (!rec) { app.S.updated = 0; }
+  loadedIxUpdated = IX.updated;
+  warnOldHelper();
+  if (H.ok && v4()) {
     H.synced = true;
-    if (loadedFrom === 'local' && lu > ru) { pushedInk = -1; pushHelper.flush(); }
-    sendSnapshot();
+    await pushAll();
+    afterConnect();
   }
   retryLoop();
 }
 
-// Kullanıcı yardımcı program açılmadan önce boş tahtaya bir şey eklediyse: yedeği temel al, yenileri üstüne koy
-async function mergeRemote(remote) {
+// Birincil dizin + diğerinde olup birincilde olmayan tahtalar (en fazla 10)
+function mergeIndex(primary, secondary) {
+  if (!secondary) return primary;
+  for (const b of secondary.boards) {
+    if (primary.boards.length >= LIMITS.boards) break;
+    if (!primary.boards.some(x => x.id === b.id)) primary.boards.push({...b});
+  }
+  return primary;
+}
+
+// Yardımcıda olmayan ya da yerelde daha yeni olan tahtaları gönder
+async function pushAll() {
+  if (!v4()) return;
+  let remote = null; try { remote = sanitizeIndex(await getJSON('/index')); } catch (_) {}
+  for (const b of IX.boards) {
+    const r = remote && remote.boards.find(x => x.id === b.id);
+    if (b.id === app.S.id) continue;                 // etkin tahta aşağıda gönderilir
+    if (r && r.updated >= b.updated) continue;
+    const rec = await idbGet('board:' + b.id);
+    if (rec && rec.meta) { try { await pushBoard(rec.meta, rec.ink instanceof Blob ? rec.ink : null); } catch (_) { lost(); return; } }
+  }
+  await pushHelperNow();
+}
+
+// Kullanıcı, yardımcı açılmadan önce boş tahtaya bir şey eklediyse: yedeği temel al, yenileri üstüne koy
+async function mergeFreshInto(remoteRec) {
   const W = app.S.world.w, Hh = app.S.world.h;
   const keep = document.createElement('canvas');
   const src = app.ink.source(); keep.width = src.width; keep.height = src.height;
   keep.getContext('2d').drawImage(src, 0, 0);
   const items = app.S.items.filter(i => !i.welcome), arrows = app.S.arrows;
-  await applyState(remote.meta, remote.ink);
+  await applyBoard(remoteRec.meta, remoteRec.ink, IX.active);
   const S = app.S;
   if (W > S.world.w || Hh > S.world.h) {
     S.world.w = Math.max(W, S.world.w); S.world.h = Math.max(Hh, S.world.h);
@@ -169,34 +295,264 @@ async function mergeRemote(remote) {
 
 let connecting = false;
 async function connectHelper() {
-  if ((H.ok && H.synced) || connecting) return;
+  if ((H.ok && H.synced) || connecting || !IX || !app.S) return;
   connecting = true;
   try {
+    await ping();
+    if (!v4()) { warnOldHelper(); return; }              // eski yardımcı: güncellenmesi gerekiyor
     if (!H.synced) {
-      const remote = await fetchRemote();
-      H.synced = true;
-      if (remote) {
-        const remoteNewer = (remote.meta.updated || 0) > loadedUpdated;
-        if (loadedFrom === 'fresh' || remoteNewer) {
-          if (editedSinceLoad) await mergeRemote(remote);
-          else { await applyState(remote.meta, remote.ink); loadedFrom = 'remote'; loadedUpdated = app.S.updated; }
-          saveLocal.flush();
+      const remoteIx = sanitizeIndex(await getJSON('/index'));
+      if (remoteIx && (loadedFrom === 'fresh' || remoteIx.updated > loadedIxUpdated)) {
+        const freshEdits = loadedFrom === 'fresh' && editedSinceLoad;
+        const localIx = IX;
+        IX = mergeIndex(remoteIx, loadedFrom === 'fresh' ? null : localIx);
+        app.applySettings && app.applySettings();
+        const rec = await readBest(IX.active);
+        if (freshEdits && rec) await mergeFreshInto(rec);
+        else await applyBoard(rec && rec.meta, rec && rec.ink, IX.active);
+        if (rec && rec.from === 'remote' && !freshEdits) pushedInk.set(IX.active, app.ink.versionNow());
+        loadedFrom = 'remote'; loadedIxUpdated = IX.updated;
+        H.synced = true;
+        if (freshEdits) { IX.updated = Date.now(); await pushHelperNow(); }
+        saveLocal.flush();
+      } else if (!remoteIx) {
+        const legacy = await readLegacyRemote();
+        if (legacy && loadedFrom === 'fresh') {
+          const m = fromLegacy(legacy);
+          if (m) {
+            const fresh = editedSinceLoad;
+            m.ix.settings = cleanSettings(legacy.meta.settings);
+            IX = m.ix; app.applySettings && app.applySettings();
+            if (fresh) await mergeFreshInto(m.rec); else await applyBoard(m.rec.meta, m.rec.ink, IX.active);
+            loadedFrom = 'local';
+          }
         }
-      }
-    } else await ping();
-    if (editedSinceLoad || loadedFrom !== 'fresh') { pushedInk = -1; pushHelper.flush(); }
-    sendSnapshot();
+        H.synced = true;
+        await pushAll();
+      } else { H.synced = true; await pushAll(); }
+    } else await pushHelperNow();
+    afterConnect();
     app.bg.refreshGif();
   } catch (_) { lost(); }
   finally { connecting = false; }
 }
+let warnedOld = false;
+function warnOldHelper() {
+  if (warnedOld || !H.ok || !H.paired || H.version >= HELPER_MIN_VERSION) return;
+  warnedOld = true;
+  app.ui && app.ui.toast(T('Yardımcı programı güncelle: helper/install.cmd dosyasını yeniden çalıştır.'), {ms: 9000});
+}
+function afterConnect() {
+  sendSnapshot();
+  postJSON('/backup/config', {auto: !!IX.settings.autoBackup}).catch(() => {});
+  app.ui && app.ui.refresh();
+}
 const bootTime = Date.now();
 function retryLoop() {
   connectHelper();
-  setTimeout(retryLoop, H.ok ? 60000 : (Date.now() - bootTime < 120000 ? 3000 : 30000));
+  // eski sürüm yardımcı çalışıyorsa sık dene: install.cmd ile güncellenince hemen bağlansın
+  const old = H.ok && H.paired && H.version < HELPER_MIN_VERSION;
+  setTimeout(retryLoop, H.ok && !old ? 60000 : (old || Date.now() - bootTime < 120000 ? 4000 : 30000));
 }
 // Bağlıyken dakikada bir yoklama (yardımcı kapandıysa fark et)
 setInterval(async () => { if (H.ok) { try { await ping(); } catch (_) { lost(); } } }, 60000);
+
+/* ---------------- Tahtalar ---------------- */
+let busy = false;
+async function exclusive(fn) {
+  if (busy) return {error: 'busy'};
+  busy = true;
+  try { return await fn(); } finally { busy = false; }
+}
+async function writeBoard(meta, ink) {
+  await idb.set('board:' + meta.id, {meta, ink}).catch(() => {});
+  if (v4() && H.synced) { try { await pushBoard(meta, ink); } catch (_) { lost(); } }
+}
+
+export const boards = {
+  list: () => IX.boards,
+  activeId: () => app.S.id,
+  limit: LIMITS.boards,
+  async switchTo(id) {
+    if (!entry(id) || id === app.S.id) return {ok: true};
+    return exclusive(async () => {
+      await flush();
+      IX.active = id;
+      await loadActive();
+      touchIndex();
+      sendSnapshot();
+      return {ok: true};
+    });
+  },
+  async create(name) {
+    if (IX.boards.length >= LIMITS.boards) return {error: 'limit'};
+    return exclusive(async () => {
+      await flush();
+      const id = newBoardId(), now = Date.now();
+      let n = IX.boards.length + 1;
+      while (IX.boards.some(b => b.name === boardName(n))) n++;
+      const nm = (name || '').trim().slice(0, LIMITS.boardName) || boardName(n);
+      IX.boards.push({id, name: nm, updated: now});
+      IX.active = id;
+      const cur = app.S.world;
+      await applyBoard({...newBoard(cur.w, cur.h, cur.R, nm, id), updated: now}, null, id);
+      pushedInk.delete(id);
+      touch(false);
+      return {ok: true, id};
+    });
+  },
+  rename(id, name) {
+    const e = entry(id); if (!e) return;
+    const nm = String(name || '').replace(/\s+/g, ' ').trim().slice(0, LIMITS.boardName);
+    if (!nm) return;
+    e.name = nm;
+    if (app.S.id === id) { app.S.name = nm; touch(false); } else touchIndex();
+  },
+  // Silinen tahta geri getirilebilsin diye kopyası döner
+  async remove(id) {
+    if (!entry(id)) return {error: 'missing'};
+    if (IX.boards.length <= 1) return {error: 'last'};
+    return exclusive(async () => {
+      await flush();
+      const pos = IX.boards.findIndex(b => b.id === id), e = {...IX.boards[pos]};
+      let copy;
+      if (app.S.id === id) copy = {meta: serializeBoard(app.S), ink: await app.ink.getBlob()};
+      else copy = await readBest(id);
+      IX.boards.splice(pos, 1);
+      await idb.del('board:' + id).catch(() => {});
+      if (v4() && H.synced) { try { await postJSON(`/board/${id}/delete`, {}); } catch (_) { lost(); } }
+      if (app.S.id === id) { IX.active = IX.boards[Math.max(0, pos - 1)].id; await loadActive(); }
+      touchIndex();
+      return {ok: true, undo: () => boards.restore(e, copy, pos)};
+    });
+  },
+  async restore(e, copy, pos) {
+    if (IX.boards.length >= LIMITS.boards) return {error: 'limit'};
+    return exclusive(async () => {
+      await flush();
+      const meta = copy && copy.meta ? JSON.parse(JSON.stringify(copy.meta)) : newBoard(app.S.world.w, app.S.world.h, app.S.world.R, e.name, e.id);
+      meta.id = e.id; meta.updated = Date.now();
+      IX.boards.splice(Math.min(pos, IX.boards.length), 0, {id: e.id, name: e.name, updated: meta.updated});
+      await writeBoard(meta, copy && copy.ink instanceof Blob ? copy.ink : null);
+      IX.active = e.id;
+      await loadActive();
+      touchIndex();
+      return {ok: true};
+    });
+  }
+};
+
+/* ---------------- Yedek, geri yükleme, PNG ---------------- */
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+}
+const toBase64 = blob => new Promise((res, rej) => {
+  const fr = new FileReader();
+  fr.onload = () => res(String(fr.result).replace(/^data:[^,]*,/, '')); fr.onerror = () => rej(fr.error);
+  fr.readAsDataURL(blob);
+});
+// Yardımcı olmadan: yedeği sayfa kendisi hazırlar (tarayıcı deposundaki tahtalardan)
+async function buildBackupLocally() {
+  await flush();
+  const out = {format: 'chalkboard-backup', version: 1, app: APP_VERSION, created: new Date().toISOString(), index: serializeIndex(IX), boards: []};
+  for (const b of IX.boards) {
+    let rec = b.id === app.S.id ? {meta: serializeBoard(app.S), ink: await app.ink.getBlob()} : await idbGet('board:' + b.id);
+    if (!rec || !rec.meta) continue;
+    out.boards.push({id: b.id, state: rec.meta, ink: rec.ink instanceof Blob ? await toBase64(rec.ink) : ''});
+  }
+  return new Blob([JSON.stringify(out)], {type: 'application/json'});
+}
+
+export const backup = {
+  async create() {
+    await flush();
+    if (v4() && H.synced) {
+      try {
+        const r = await postJSON('/backup/create', {}, 120000);
+        const j = await r.json();
+        if (j && j.name) return {ok: true, where: 'docs', name: j.name};
+      } catch (_) {}
+    }
+    const blob = await buildBackupLocally();
+    const name = `Chalkboard-${stamp()}.chalkboard`;
+    download(blob, name);
+    return {ok: true, where: 'download', name};
+  },
+  // Yedek dosyasını Windows seçme penceresiyle aç (yardımcı). Dönüş: metin | {cancel} | {error}
+  async pick() {
+    if (!v4()) return {error: 'helper'};
+    const r = await post('/backup/pick', '{}', 10 * 60000);
+    if (r.status !== 200) return {error: 'read'};
+    const text = await r.text();
+    if (text.startsWith('{"cancel"')) return {cancel: true};
+    if (text.startsWith('{"error"')) { try { return JSON.parse(text); } catch (_) { return {error: 'read'}; } }
+    return {text};
+  },
+  parse: text => parseBackup(text),
+  // Tüm tahtaları yedektekilerle değiştir (önce güvenlik yedeği alınır)
+  async restore(parsed) {
+    return exclusive(async () => {
+      await flush();
+      let safety = '';
+      if (v4() && H.synced) {
+        try { const j = await (await postJSON('/backup/create', {tag: 'before-restore'}, 120000)).json(); safety = j.name || ''; } catch (_) {}
+      }
+      const newIds = new Set(parsed.index.boards.map(b => b.id));
+      for (const b of IX.boards) if (!newIds.has(b.id)) {
+        await idb.del('board:' + b.id).catch(() => {});
+        if (v4() && H.synced) { try { await postJSON(`/board/${b.id}/delete`, {}); } catch (_) {} }
+      }
+      const now = Date.now();
+      for (const b of parsed.index.boards) {
+        const {state, ink} = parsed.boards.get(b.id);
+        let blob = pngFromBase64(ink);
+        if (blob) { try { const bm = await createImageBitmap(blob); bm.close(); } catch (_) { blob = null; } }
+        state.updated = now; b.updated = now;
+        await writeBoard(serializeBoard({...state, name: b.name}), blob);
+        pushedInk.delete(b.id);
+      }
+      IX = parsed.index; IX.updated = now;
+      app.applySettings && app.applySettings();
+      await loadActive();
+      pushedInk.set(IX.active, app.ink.versionNow());
+      touchIndex();
+      await flush();
+      return {ok: true, safety};
+    });
+  },
+  async exportPNG() {
+    const blob = await app.composite.exportPNG();
+    const base = (app.S.name || 'Chalkboard').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim() || 'Chalkboard';
+    if (v4()) {
+      try {
+        const r = await post('/export/png?name=' + encodeURIComponent(base), blob, 60000);
+        const j = await r.json();
+        if (j && j.name) return {ok: true, where: 'docs', name: j.name};
+      } catch (_) {}
+    }
+    const name = `${base}-${stamp()}.png`;
+    download(blob, name);
+    return {ok: true, where: 'download', name};
+  },
+  async openFolder() {
+    if (!v4()) return false;
+    try { return (await postJSON('/docs/open', {})).ok; } catch (_) { return false; }
+  },
+  async info() {
+    if (!v4()) return null;
+    try { return await getJSON('/backup/list'); } catch (_) { return null; }
+  },
+  async setAuto(on) {
+    IX.settings.autoBackup = !!on;
+    touchIndex();
+    if (v4()) { try { await postJSON('/backup/config', {auto: !!on}); } catch (_) {} }
+  }
+};
 
 /* ---------------- GIF (tarayıcı deposu) ---------------- */
 export const getGif = () => idb.get('gif').catch(() => null);
@@ -208,11 +564,11 @@ export const helperApi = {
   async folders() { return (await call('/folders')).json(); },
   async pickFolder() { const r = await post('/folders/pick', '{}', 5 * 60000); return r.json(); },
   async openFolder(fid) { const r = await postJSON('/folders/open', {id: fid}); return r.ok; },
-  async removeFolder(fid) { await postJSON('/folders/remove', {id: fid}); },
   async pickMedia() { const r = await post('/media/pick', '{}', 5 * 60000); return r.json(); }
 };
 
 export function init() {
   app.touch = touch;
-  app.store = {load, flush, getGif, putGif, delGif, helperApi};
+  app.touchIndex = () => touchIndex();
+  app.store = {load, flush, index, boards, backup, getGif, putGif, delGif, helperApi, connected: v4};
 }

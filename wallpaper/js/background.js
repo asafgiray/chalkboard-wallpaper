@@ -8,7 +8,7 @@ let bg, gifEl, tiles = new Map(), gifURL = '', gifImg = null;
 
 export function init() {
   bg = $('#bg'); gifEl = $('#gif');
-  app.bg = {apply, theme: () => THEMES.find(t => t.id === app.S.settings.theme) || THEMES[0], drawTo, setGif, refreshGif};
+  app.bg = {apply, theme: () => THEMES.find(t => t.id === app.S.theme) || THEMES[0], drawTo, setGif, refreshGif, ensureGif};
 }
 
 /* ---------------- Temalar ---------------- */
@@ -62,14 +62,14 @@ function makeTile(id) {
     }
   }
   const out = {canvas: c, size: T, url: ''};
-  c.toBlob(b => { out.url = URL.createObjectURL(b); if (app.S.settings.theme === id) apply(); });
+  c.toBlob(b => { out.url = URL.createObjectURL(b); if (app.S && app.S.theme === id) apply(); });
   if (tiles.size > 3) { for (const [kk, v] of tiles) { if (v.url) URL.revokeObjectURL(v.url); tiles.delete(kk); break; } }
   tiles.set(key, out);
   return out;
 }
 
 export function apply() {
-  const id = app.S.settings.theme, sp = SPEC[id] || SPEC['chalk-black'], t = makeTile(id);
+  const id = app.S.theme, sp = SPEC[id] || SPEC['chalk-black'], t = makeTile(id);
   const layers = [], sizes = [], repeats = [];
   if (sp.kind === 'lined') {
     layers.push(`linear-gradient(90deg,transparent 72px,${sp.margin} 72px,${sp.margin} 74px,transparent 74px)`);
@@ -88,7 +88,7 @@ export function apply() {
 
 // Kilit ekranı görüntüsü için: aynı arka planı bir tuvale çiz
 export function drawTo(x, W, H) {
-  const id = app.S.settings.theme, sp = SPEC[id] || SPEC['chalk-black'], t = makeTile(id);
+  const id = app.S.theme, sp = SPEC[id] || SPEC['chalk-black'], t = makeTile(id);
   x.save();
   x.fillStyle = sp.base; x.fillRect(0, 0, W, H);
   const pat = x.createPattern(t.canvas, 'repeat');
@@ -119,8 +119,15 @@ export async function setGif(src) {
   await refreshGif();
   app.touch(false);
 }
+// Yalnız kaynak değiştiyse yeniden yükle (tahta değiştirirken GIF yeniden indirilmesin)
+let loadedSrc = null;
+export async function ensureGif() {
+  if (app.S.settings.gif.src !== loadedSrc || (app.S.settings.gif.src.startsWith('helper:') && !gifURL)) await refreshGif();
+  else styleGif();
+}
 export async function refreshGif() {
   const g = app.S.settings.gif;
+  loadedSrc = g.src;
   if (gifURL.startsWith('blob:')) URL.revokeObjectURL(gifURL);
   gifURL = ''; gifImg = null;
   if (g.src.startsWith('lively:')) gifURL = g.src.slice(7).split('/').map(encodeURIComponent).join('/');

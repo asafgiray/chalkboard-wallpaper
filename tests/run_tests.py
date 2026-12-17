@@ -27,15 +27,16 @@ def ok(name, cond, info=""):
 # ---------------- Yardımcı program (gerçek PowerShell betiği) ----------------
 helper_proc = None
 def helper_dir(name): return TMP / name
-def start_helper(name, fresh_pin=True):
+def start_helper(name, fresh_pin=True, extra_env=None, script=None):
     stop_helper()
     d = helper_dir(name); (d / "Excel Raporları").mkdir(parents=True, exist_ok=True)
     pin = d / "appdata" / "ChalkboardWallpaper" / "data" / "origin.txt"
     if fresh_pin and pin.exists(): pin.unlink()
-    env = dict(os.environ, LOCALAPPDATA=str(d / "appdata"), CHALKBOARD_TEST_NOOPEN="1",
-               CHALKBOARD_TEST_PICK_FOLDER=str(d / "Excel Raporları"), CHALKBOARD_TEST_PICK_MEDIA=str(TMP / "anim.gif"))
+    env = dict(os.environ, LOCALAPPDATA=str(d / "appdata"), CHALKBOARD_TEST_NOOPEN="1", CHALKBOARD_TEST_DOCS=str(d / "Belgeler" / "Chalkboard"),
+               CHALKBOARD_TEST_LANG="tr", CHALKBOARD_TEST_PICK_FOLDER=str(d / "Excel Raporları"), CHALKBOARD_TEST_PICK_MEDIA=str(TMP / "anim.gif"),
+               **(extra_env or {}))
     global helper_proc
-    helper_proc = subprocess.Popen([PWSH, "-NoProfile", "-File", str(HELPER_PS)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    helper_proc = subprocess.Popen([PWSH, "-NoProfile", "-File", str(script or HELPER_PS)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
         try: urllib.request.urlopen("http://127.0.0.1:51777/ping", timeout=1); return d
         except Exception: time.sleep(0.25)
@@ -54,6 +55,13 @@ def helper_log(name):
     return p.read_text(encoding="utf-8") if p.exists() else ""
 def helper_file(name, rel):
     return helper_dir(name) / "appdata" / "ChalkboardWallpaper" / "data" / rel
+def docs_dir(name): return helper_dir(name) / "Belgeler" / "Chalkboard"
+def hreq(path, data=None, origin=None, method=None):
+    r = urllib.request.Request("http://127.0.0.1:51777" + path, data=data, method=method or ("POST" if data is not None else "GET"))
+    if origin: r.add_header("Origin", origin)
+    try:
+        with urllib.request.urlopen(r, timeout=20) as f: return f.status, f.read()
+    except urllib.error.HTTPError as e: return e.code, e.read()
 
 # ---------------- Sayfa yardımcıları ----------------
 INK_ALPHA = """([x0,y0,x1,y1])=>{const c=document.getElementById('ink'),R=c.width/__chalkboard.S.world.w;
@@ -95,8 +103,8 @@ async def main():
     try:
         async with async_playwright() as p:
             b = await p.chromium.launch(**({"executable_path": CHROME} if CHROME else {}))
-            async def newpage(w=1600, h=900, dpr=1):
-                c = await b.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr, screen={"width": w, "height": h})
+            async def newpage(w=1600, h=900, dpr=1, locale="tr-TR"):
+                c = await b.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr, screen={"width": w, "height": h}, locale=locale)
                 pg = await c.new_page(); pg.errors = []; pg.requests = []
                 pg.on("pageerror", lambda e: pg.errors.append(str(e)))
                 pg.on("dialog", lambda d: (pg.errors.append("DIALOG " + d.message), asyncio.ensure_future(d.dismiss())))
@@ -291,8 +299,8 @@ async def main():
                 start_helper("h1")
                 c, pg = await newpage(); await pg.wait_for_timeout(1500)
                 hv = await pg.evaluate("[__chalkboard.helper.ok, __chalkboard.helper.version]")
-                ok("10.1 sayfa yardımcıya bağlandı (sürüm 3) ve eşleşti", hv == [True, 3] and "eşleşildi" in helper_log("h1"), hv)
-                await pick(pg, "settings"); await pg.click("#sub .txt.wide")      # Klasör ekle
+                ok("10.1 sayfa yardımcıya bağlandı (sürüm 4) ve eşleşti", hv == [True, 4] and "eşleşildi" in helper_log("h1"), hv)
+                await pick(pg, "settings"); await pg.click("#sub .add-folder")      # Klasör ekle
                 await pg.wait_for_timeout(800)
                 fl = await pg.locator(".folder").count()
                 name = await pg.locator(".folder .label").first.inner_text() if fl else ""
@@ -313,12 +321,13 @@ async def main():
                 g = await pg.evaluate("[__chalkboard.S.settings.gif.src.slice(0,7), getComputedStyle(document.getElementById('gif')).backgroundImage.slice(0,9)]")
                 ok("10.6 GIF yardımcının seçicisiyle eklendi", g == ["helper:", 'url("blob'], g)
                 st = await pg.locator("#helper-status").inner_text()
-                ok("10.7 ayarlarda yardımcı durumu görünüyor", st.startswith("Bağlı (sürüm 3)"), st)
+                ok("10.7 ayarlarda yardımcı durumu görünüyor", st.startswith("Bağlı (sürüm 4)"), st)
                 await close_menu(pg)
                 await pick(pg, "pen"); await close_menu(pg)
                 await drag(pg, [(300 + i * 10, 820) for i in range(40)])
                 await pg.wait_for_timeout(4500)
-                ok("10.8 yedek diske yazıldı: state.json + ayrı ink.png", helper_file("h1", "state.json").exists() and helper_file("h1", "ink.png").read_bytes()[:4] == b"\x89PNG")
+                bid = await pg.evaluate("__chalkboard.S.id")
+                ok("10.8 kalıcı kopya diske yazıldı: index.json + boards/<id>.json + ayrı PNG", helper_file("h1", "index.json").exists() and helper_file("h1", f"boards/{bid}.json").exists() and helper_file("h1", f"boards/{bid}.png").read_bytes()[:4] == b"\x89PNG", bid)
                 await c.close()
                 # boş tarayıcı profili (Lively 'Disk cache' kapalı gibi): her şey yedekten gelmeli
                 c, pg = await newpage(); await pg.wait_for_timeout(1500)
@@ -327,15 +336,19 @@ async def main():
                 ok("10.9 yeni profilde tahta yedekten geri geldi (klasör, GIF, mürekkep)", "folder" in got[0] and got[1] == "helper:" and ink_ok > 5000, (got, ink_ok))
                 await pg.wait_for_timeout(3500)
                 ok("10.10 kilit ekranı görüntüsü gönderildi", "Kilit" in helper_log("h1") or (helper_file("h1", "../helper.log").exists()))
-                # klasörü sil -> yardımcının kaydı da silinir
+                # klasörü sil -> "Geri al" ile geri gelir (kayıt yerinde); silinmiş kalırsa yardımcı açılışta kaydı temizler
                 fx, fy, _ = await center(pg.locator(".folder .icon"))
                 await pg.evaluate("__chalkboard.S.tool=null;__chalkboard.ui.refresh()")
-                await long_press(pg, fx, fy); await pg.click("#ctx .txt.del"); await pg.wait_for_timeout(600)
+                await long_press(pg, fx, fy); await pg.click("#ctx .txt.del"); await pg.wait_for_timeout(300)
+                await pg.click("#toast .tbtn"); await pg.wait_for_timeout(300)
+                back = await state(pg, "S.items.filter(i=>i.type==='folder').length")
+                await pg.mouse.click(fx, fy); await pg.wait_for_timeout(700)
+                ok("10.11a silinen klasör 'Geri al' ile geri geldi ve hâlâ açılıyor", back == 1 and helper_log("h1").count("TEST açılacaktı") >= 2, back)
+                await long_press(pg, fx, fy); await pg.click("#ctx .txt.del"); await pg.wait_for_timeout(4500)
+                await c.close(); stop_helper(); start_helper("h1", fresh_pin=False)
                 reg = json.loads(urllib.request.urlopen("http://127.0.0.1:51777/folders").read())
-                ok("10.11 simge silinince yardımcıdaki klasör kaydı da siliniyor", reg == [], reg)
-                await c.close()
+                ok("10.11b hiçbir tahtada kullanılmayan klasör kaydı yardımcı açılışta temizleniyor", reg == [], reg)
                 # başka bir sayfa (eşleşmemiş) bağlanamaz ve uyarı görür
-                stop_helper(); start_helper("h1", fresh_pin=False)
                 pin = helper_file("h1", "origin.txt"); pin.write_text("https://baska.localhost", encoding="utf-8")
                 c, pg = await newpage(); await pg.wait_for_timeout(1500)
                 paired = await pg.evaluate("__chalkboard.helper.paired")
@@ -472,13 +485,335 @@ async def main():
             ok("14.5 dev çift ekranda (5120x1440 @2x) mürekkep çözünürlüğü sınırlanıyor (≤16M piksel)", R[0] * R[1] * R[2] * R[2] <= 16.2e6, R)
             await c.close()
 
+            # ============ 16. Geri al / yinele (her işlem) ============
+            async def panel_open(pg):
+                if await pg.locator("#panel").is_hidden(): await pg.click("#fab")
+            async def undo(pg, n=1):
+                await panel_open(pg)
+                for _ in range(n): await pg.click("#undo"); await pg.wait_for_timeout(80)
+            async def redo(pg, n=1):
+                await panel_open(pg)
+                for _ in range(n): await pg.click("#redo"); await pg.wait_for_timeout(80)
+            c, pg = await newpage()
+            n0 = await state(pg, "S.items.length")
+            await pick(pg, "note"); await close_menu(pg); await pg.mouse.click(1000, 600); await pg.keyboard.type("Geri"); await pg.mouse.click(1500, 880)
+            await pg.wait_for_timeout(50)
+            n1 = await state(pg, "S.items.length")
+            await undo(pg); t1 = await state(pg, "S.items.find(i=>i.type==='note'&&!i.welcome)?.title")
+            await undo(pg); n2 = await state(pg, "S.items.length")
+            await redo(pg, 2); n3 = await state(pg, "[S.items.length, S.items.find(i=>i.type==='note'&&!i.welcome)?.title]")
+            ok("16.1 not ekleme ve yazma ayrı adımlarla geri alınıp yineleniyor", n1 == n0 + 1 and t1 == "" and n2 == n0 and n3 == [n0 + 1, "Geri"], (n0, n1, t1, n2, n3))
+            await close_menu(pg); await pick(pg, "pen"); await close_menu(pg)
+            await drag(pg, [(200 + i * 10, 820) for i in range(30)])
+            a1 = await pg.evaluate(INK_ALPHA, [190, 810, 520, 830])
+            await undo(pg); a2 = await pg.evaluate(INK_ALPHA, [190, 810, 520, 830])
+            await redo(pg); a3 = await pg.evaluate(INK_ALPHA, [190, 810, 520, 830])
+            ok("16.2 kalem çizgisi geri alınıyor ve yineleniyor", a1 > 3000 and a2 == 0 and a3 == a1, (a1, a2, a3))
+            await close_menu(pg); await pg.evaluate("__chalkboard.S.tool=null;__chalkboard.ui.refresh()")
+            sx, sy, _ = await center(pg.locator(".sticker").first)
+            await long_press(pg, sx, sy); await pg.click("#ctx .txt.del"); await pg.wait_for_timeout(200)
+            gone = await pg.locator(".sticker").count()
+            tvis = await pg.locator("#toast .tbtn").is_visible()
+            await pg.click("#toast .tbtn"); await pg.wait_for_timeout(200)
+            ok("16.3 silince 'Geri al' bildirimi çıkıyor; dokununca emoji geri geliyor", gone == 0 and tvis and await pg.locator(".sticker").count() == 1, (gone, tvis))
+            note = pg.locator(".note", has_text="Geri")
+            x0 = await state(pg, "S.items.find(i=>i.title==='Geri').x")
+            nx, ny, _ = await center(note.locator(".note-text"))
+            await drag(pg, [(nx, ny)] + [(nx + i * 15, ny + i * 5) for i in range(1, 16)])
+            x1 = await state(pg, "S.items.find(i=>i.title==='Geri').x")
+            await undo(pg); x2 = await state(pg, "S.items.find(i=>i.title==='Geri').x")
+            ok("16.4 taşıma geri alınıyor", abs(x1 - x0 - 225) < 2 and abs(x2 - x0) < 0.01, (x0, x1, x2))
+            await pick(pg, "eraser"); await pg.click("#sub .txt.danger"); await pg.click("#sub .txt.danger"); await pg.wait_for_timeout(300)
+            a4 = await pg.evaluate(INK_ALPHA, [190, 810, 520, 830])
+            await pg.click("#toast .tbtn"); await pg.wait_for_timeout(500)
+            a5 = await pg.evaluate(INK_ALPHA, [190, 810, 520, 830])
+            ok("16.5 'Tüm çizimleri sil' geri alınabiliyor", a4 == 0 and a5 > 3000, (a4, a5))
+            await close_menu(pg)
+            ok("16.6 sayfa hatası yok", not pg.errors, pg.errors[:3])
+            await c.close()
+
+            # ============ 17. Sabitleme, odak modu, etkin araç, Esc, kendiliğinden bırakma ============
+            c, pg = await newpage()
+            await pg.evaluate("__chalkboard.S.tool=null;__chalkboard.ui.refresh()")
+            nx, ny, _ = await center(pg.locator(".note .note-text").first)
+            await long_press(pg, nx, ny); await pg.click("#ctx button:has-text('Sabitle')")
+            await pg.mouse.click(1500, 880)
+            x0 = await state(pg, "S.items.find(i=>i.type==='note').x")
+            await drag(pg, [(nx, ny)] + [(nx + i * 15, ny) for i in range(1, 16)])
+            x1 = await state(pg, "S.items.find(i=>i.type==='note').x")
+            pin = await pg.locator(".note.locked .pin").count()
+            hint_txt = await pg.locator("#toast").inner_text()
+            ok("17.1 sabitlenen not sürüklenince taşınmıyor; raptiye ve ipucu görünüyor", x1 == x0 and pin == 1 and "Sabitlendi" in hint_txt, (x0, x1, pin, hint_txt))
+            await long_press(pg, nx, ny); await pg.click("#ctx button:has-text('Sabitlemeyi kaldır')"); await pg.mouse.click(1500, 880)
+            await drag(pg, [(nx, ny)] + [(nx + i * 15, ny) for i in range(1, 16)])
+            x2 = await state(pg, "S.items.find(i=>i.type==='note').x")
+            ok("17.2 sabitleme kaldırılınca taşınabiliyor", abs(x2 - x0 - 225) < 2, (x0, x2))
+            await pg.click("#eye"); await pg.wait_for_timeout(100)
+            vis = await pg.evaluate("[document.body.classList.contains('focus'), getComputedStyle(document.getElementById('stage')).visibility, __chalkboard.S.settings.focus]")
+            await pg.wait_for_timeout(1800)
+            await pg.reload(); await wait_ready(pg); await pg.wait_for_timeout(700)
+            vis2 = await pg.evaluate("[document.body.classList.contains('focus'), getComputedStyle(document.getElementById('stage')).visibility]")
+            lock_img = await pg.evaluate("""(()=>{const c=__chalkboard.composite.renderCanvas(),x=c.getContext('2d');const d=x.getImageData(0,0,c.width,c.height).data;let y=0;for(let i=0;i<d.length;i+=16){if(d[i]>200&&d[i+1]>200&&d[i+2]<160)y++}return y})()""")
+            ok("17.3 odak modu tek dokunuşla her şeyi gizliyor, yeniden açılınca da gizli; kilit ekranı da temiz", vis == [True, "hidden", True] and vis2 == [True, "hidden"] and lock_img == 0, (vis, vis2, lock_img))
+            await pick(pg, "pen")
+            fo = await pg.evaluate("[document.body.classList.contains('focus'), __chalkboard.S.tool]")
+            ok("17.4 çizim aracı seçilince odak modu kendiliğinden kapanıyor", fo == [False, "pen"], fo)
+            await close_menu(pg)
+            fab = await pg.evaluate("[document.getElementById('fab').className, document.getElementById('fab').title]")
+            ok("17.5 menü kapalıyken etkin araç düğmede görünüyor", "armed" in fab[0] and "Tükenmez kalem" in fab[1], fab)
+            await pg.keyboard.press("Escape")
+            ok("17.6 Esc aracı bırakıyor", await state(pg, "S.tool") is None)
+            await pick(pg, "chalk"); await close_menu(pg)
+            await pg.evaluate("__chalkboard.S.settings.idle=1;__chalkboard.activity()")
+            await pg.wait_for_timeout(600); mid = await state(pg, "S.tool")
+            await pg.wait_for_timeout(900); after = await state(pg, "S.tool")
+            idle_default = await pg.evaluate("import('./js/state.js').then(m=>m.defaultSettings().idle)")
+            ok("17.7 kullanılmayan araç süre dolunca bırakılıyor (varsayılan 45 sn)", mid == "chalk" and after is None and idle_default == 45, (mid, after, idle_default))
+            await c.close()
+
+            # ============ 18. Yapılacaklar listesi ============
+            c, pg = await newpage()
+            await pick(pg, "note"); await pg.click("#sub .seg button:has-text('Yapılacaklar')"); await close_menu(pg)
+            await pg.mouse.click(1000, 450)
+            await pg.keyboard.type("Market"); await pg.keyboard.press("Enter")
+            await pg.keyboard.type("Süt"); await pg.keyboard.press("Enter"); await pg.keyboard.type("Ekmek"); await pg.keyboard.press("Enter"); await pg.keyboard.type("Çay")
+            await pg.keyboard.press("Home"); await pg.keyboard.press("Backspace")         # Çay -> Ekmek ile birleşir
+            await pg.keyboard.type(" ve "); await pg.mouse.click(1500, 880)
+            lst = await state(pg, "S.items.find(i=>i.kind==='list')")
+            ok("18.1 liste notu: Enter yeni madde, satır başında Backspace birleştiriyor", lst["title"] == "Market" and [r["t"] for r in lst["list"]] == ["Süt", "Ekmek ve Çay"], lst)
+            await pg.evaluate("__chalkboard.S.tool=null;__chalkboard.ui.refresh()")
+            await pg.locator(".note.is-list .li .chk").nth(0).click(); await pg.wait_for_timeout(100)
+            d1 = await state(pg, "S.items.find(i=>i.kind==='list').list.map(r=>r.d)")
+            strike = await pg.evaluate("getComputedStyle(document.querySelector('.li.done .li-text')).textDecorationLine")
+            ok("18.2 kutuya dokununca madde işaretleniyor ve üstü çiziliyor", d1 == [True, False] and "line-through" in strike, (d1, strike))
+            await undo(pg); d2 = await state(pg, "S.items.find(i=>i.kind==='list').list.map(r=>r.d)"); await close_menu(pg)
+            ok("18.3 işaretleme geri alınabiliyor", d2 == [False, False], d2)
+            lx, ly, _ = await center(pg.locator(".note.is-list .note-title"))
+            await long_press(pg, lx, ly); await pg.click("#ctx .seg button:has-text('Metin')"); await pg.mouse.click(1500, 880)
+            txt = await state(pg, "(()=>{const n=S.items.find(i=>i.title==='Market');return [n.kind||'text', n.text]})()")
+            await long_press(pg, lx, ly); await pg.click("#ctx .seg button:has-text('Yapılacaklar')"); await pg.mouse.click(1500, 880)
+            back = await state(pg, "S.items.find(i=>i.title==='Market').list.map(r=>r.t)")
+            ok("18.4 liste ↔ metin dönüştürülebiliyor", txt == ["text", "Süt\nEkmek ve Çay"] and back == ["Süt", "Ekmek ve Çay"], (txt, back))
+            await pg.locator(".note.is-list .li .chk").nth(1).click(); await pg.wait_for_timeout(1700)
+            await pg.reload(); await wait_ready(pg); await pg.wait_for_timeout(700)
+            kept = await state(pg, "S.items.find(i=>i.title==='Market').list")
+            ok("18.5 liste ve işaretler yeniden açılınca yerinde", kept == [{"t": "Süt", "d": False}, {"t": "Ekmek ve Çay", "d": True}], kept)
+            ok("18.6 kilit ekranı resmi liste notuyla hatasız çiziliyor", await pg.evaluate("(()=>{__chalkboard.composite.renderCanvas();return true})()") and not pg.errors, pg.errors[:2])
+            await c.close()
+
+            # ============ 19. Şekiller ve fosforlu kalem ============
+            c, pg = await newpage()
+            await pick(pg, "shape"); await pg.click("#sub .seg >> nth=0 >> button:nth-child(1)"); await close_menu(pg)
+            m = pg.mouse; await m.move(300, 450); await m.down(); await m.move(600, 700, steps=8); await m.up()
+            edge = await pg.evaluate(INK_ALPHA, [300, 440, 600, 460]); inside = await pg.evaluate(INK_ALPHA, [330, 480, 570, 670])
+            pv = await pg.evaluate("document.querySelector('#shape-preview').childElementCount")
+            ok("19.1 kutu: kenarları çiziliyor, içi boş; önizleme temizlendi", edge > 5000 and inside == 0 and pv == 0, (edge, inside, pv))
+            await pick(pg, "shape"); await pg.click("#sub .seg >> nth=0 >> button:nth-child(3)"); await pg.click("#sub .seg >> nth=1 >> button:nth-child(2)"); await close_menu(pg)
+            await m.move(900, 740); await m.down(); await m.move(1200, 749, steps=8); await m.up()     # boş bir yerde (notun üstünde değil)
+            snapped = await pg.evaluate(INK_ALPHA, [1180, 736, 1200, 744]); off = await pg.evaluate(INK_ALPHA, [1180, 746, 1200, 756])
+            ok("19.2 düz çizgi yataya oturuyor (9 px sapma düzeltildi)", snapped > 1000 and off == 0, (snapped, off))
+            await pick(pg, "shape"); await pg.click("#sub .seg >> nth=0 >> button:nth-child(2)"); await close_menu(pg)
+            await m.move(1100, 450); await m.down(); await m.move(1400, 650, steps=8); await m.up()
+            ell = await pg.evaluate(INK_ALPHA, [1240, 440, 1260, 460]); corner = await pg.evaluate(INK_ALPHA, [1100, 450, 1130, 480])
+            await undo(pg); ell2 = await pg.evaluate(INK_ALPHA, [1240, 440, 1260, 460]); await close_menu(pg)
+            ok("19.3 daire (elips) çiziliyor, köşeler boş; geri alınabiliyor", ell > 1000 and corner == 0 and ell2 == 0, (ell, corner, ell2))
+            await pick(pg, "marker"); await close_menu(pg)
+            pts = [(300 + i * 8, 800) for i in range(60)] + [(300 + (60 - i) * 8, 803) for i in range(60)]
+            await drag(pg, pts)
+            mx = await pg.evaluate("""(()=>{const c=document.getElementById('ink');const d=c.getContext('2d').getImageData(300,780,480,40).data;let mx=0,n=0;for(let i=3;i<d.length;i+=4){if(d[i]){n++;mx=Math.max(mx,d[i])}}return [mx,n]})()""")
+            ok("19.4 fosforlu kalem yarı saydam ve kendi üstünden geçince koyulaşmıyor", 80 <= mx[0] <= 110 and mx[1] > 5000, mx)
+            await c.close()
+
+            # ============ 20. Tahtalar (en fazla 10) ============
+            c, pg = await newpage()
+            await panel_open(pg); await pg.click("#board-chip")
+            await pg.click("#sub .txt.wide"); await pg.wait_for_timeout(300)
+            await pg.keyboard.type("İş"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(200)
+            names = await pg.evaluate("__chalkboard.store.index().boards.map(b=>b.name)")
+            empty = await state(pg, "[S.name, S.items.length]")
+            ok("20.1 yeni tahta açılıyor, adı yazılabiliyor, boş başlıyor", names == ["Tahta 1", "İş"] and empty == ["İş", 0], (names, empty))
+            await close_menu(pg); await pick(pg, "chalk"); await close_menu(pg); await drag(pg, [(400 + i * 10, 500) for i in range(30)])
+            await pick(pg, "settings"); await pg.click("#sub .theme.t-chalk-green"); await close_menu(pg)
+            await panel_open(pg); await pg.click("#board-chip"); await pg.click("#sub .brow .bname >> nth=0"); await pg.wait_for_timeout(500)
+            b1 = await state(pg, "[S.name, S.items.length, S.theme]"); a_b1 = await pg.evaluate(INK_ALPHA, [390, 490, 700, 510])
+            await pg.click("#sub .brow .bname >> nth=1"); await pg.wait_for_timeout(500)
+            b2 = await state(pg, "[S.name, S.items.length, S.theme]"); a_b2 = await pg.evaluate(INK_ALPHA, [390, 490, 700, 510])
+            ok("20.2 her tahtanın kendi öğeleri, çizimi ve arka planı var", b1 == ["Tahta 1", 2, "chalk-black"] and a_b1 == 0 and b2 == ["İş", 0, "chalk-green"] and a_b2 > 3000, (b1, a_b1, b2, a_b2))
+            for i in range(8): await pg.evaluate("__chalkboard.store.boards.create()")
+            r11 = await pg.evaluate("__chalkboard.store.boards.create()")
+            await pg.evaluate("__chalkboard.S.tool='boards';__chalkboard.ui.refresh()")
+            dis = await pg.evaluate("[document.querySelector('#sub .txt.wide').disabled, document.querySelector('#sub .sub-title').textContent]")
+            ok("20.3 en fazla 10 tahta: 11. eklenemiyor, düğme pasif ve sayaç 10/10", r11.get("error") == "limit" and dis[0] is True and "10/10" in dis[1], (r11, dis))
+            nb = await pg.evaluate("__chalkboard.store.index().boards.length")
+            await pg.click("#sub .brow:nth-child(2) .icon-btn.del"); await pg.click("#sub .brow:nth-child(2) .icon-btn.del"); await pg.wait_for_timeout(500)
+            after_del = await pg.evaluate("__chalkboard.store.index().boards.map(b=>b.name)")
+            await pg.click("#toast .tbtn"); await pg.wait_for_timeout(700)
+            restored = await pg.evaluate("[__chalkboard.store.index().boards.map(b=>b.name), __chalkboard.S.name, __chalkboard.S.theme]")
+            a_back = await pg.evaluate(INK_ALPHA, [390, 490, 700, 510])
+            ok("20.4 tahta silme iki dokunuşla; 'Geri al' tahtayı çizimiyle geri getiriyor", nb == 10 and "İş" not in after_del and len(after_del) == 9 and "İş" in restored[0] and restored[1:] == ["İş", "chalk-green"] and a_back > 3000, (after_del, restored, a_back))
+            await pg.wait_for_timeout(1800)
+            await pg.reload(); await wait_ready(pg); await pg.wait_for_timeout(700)
+            again = await pg.evaluate("[__chalkboard.store.index().boards.length, __chalkboard.S.name]")
+            ok("20.5 yeniden açılınca 10 tahta ve son açık tahta yerinde", again == [10, "İş"], again)
+            ok("20.6 sayfa hatası yok", not pg.errors, pg.errors[:3])
+            await c.close()
+
+            # ============ 21. Dil (Türkçe / İngilizce) ============
+            c, pg = await newpage(locale="en-US")
+            en = await pg.evaluate("[document.documentElement.lang, document.querySelector('#tools [data-tool=pen]').title, document.querySelector('.note .note-title').textContent, __chalkboard.S.name]")
+            ok("21.1 Windows dili İngilizce: arayüz ve hoş geldin notu İngilizce", en == ["en", "Pen", "Hello! 👋", "Board 1"], en)
+            await c.close()
+            c, pg = await newpage(locale="de-DE")
+            de = await pg.evaluate("document.querySelector('#tools [data-tool=chalk]').title")
+            await pick(pg, "settings"); await pg.click("#sub .seg button:has-text('Türkçe')")
+            tr_now = await pg.evaluate("document.querySelector('#tools [data-tool=chalk]').title")
+            await close_menu(pg); await pg.wait_for_timeout(1700); await pg.reload(); await wait_ready(pg); await pg.wait_for_timeout(500)
+            tr_kept = await pg.evaluate("[document.querySelector('#tools [data-tool=chalk]').title, __chalkboard.S.settings.lang]")
+            ok("21.2 diğer diller (Almanca) İngilizce başlıyor; ayardan Türkçe seçilebiliyor ve kalıcı", de == "Chalk" and tr_now == "Tebeşir" and tr_kept == ["Tebeşir", "tr"], (de, tr_now, tr_kept))
+            await c.close()
+            c, pg = await newpage(locale="tr-TR")
+            tr = await pg.evaluate("[document.documentElement.lang, document.querySelector('#tools [data-tool=pen]').title]")
+            ok("21.3 Windows dili Türkçe: arayüz Türkçe", tr == ["tr", "Tükenmez kalem"], tr)
+            await c.close()
+            import re as _re
+            src = "".join(p.read_text(encoding="utf-8") for p in (WALL / "js").glob("*.js") if not p.name.startswith("i18n"))
+            keys = set(_re.findall(r"\bT\(\s*'((?:[^'\\]|\\.)*)'", src))
+            cfg = (WALL / "js" / "config.js").read_text(encoding="utf-8")
+            keys |= set(_re.findall(r"name: '([^']+)'", cfg)) | set(_re.findall(r"\['[^']+', '([^']+)', '", cfg))
+            keys |= set(_re.findall(r": '([^']+)'", _re.search(r"TOOL_NAMES = \{(.*?)\};", cfg, _re.S).group(1)))
+            en_src = (WALL / "js" / "i18n-en.js").read_text(encoding="utf-8")
+            en_keys = set(_re.findall(r"^\s*'((?:[^'\\]|\\.)*)':", en_src, _re.M))
+            missing = sorted(k for k in keys if k not in en_keys and not k.startswith("#") and k not in ("chalk", "😂"))
+            ok("21.4 her Türkçe metnin İngilizce karşılığı var", not missing, missing[:8])
+
+            # ============ 22. Yedek, geri yükleme, PNG, otomatik yedek (yardımcı ile) ============
+            if PWSH:
+                d4 = helper_dir("h4"); restore_path = d4 / "geri-yukle.chalkboard"
+                start_helper("h4", extra_env={"CHALKBOARD_TEST_PICK_BACKUP": str(restore_path), "CHALKBOARD_TEST_AUTO_FIRST_SEC": "1", "CHALKBOARD_TEST_AUTO_DAYS": "0.00002"})
+                c, pg = await newpage(); await pg.wait_for_timeout(1500)
+                await pick(pg, "pen"); await close_menu(pg); await drag(pg, [(300 + i * 10, 700) for i in range(30)])
+                await pg.evaluate("__chalkboard.store.boards.create('Ev')"); await pg.wait_for_timeout(300)
+                await pick(pg, "note"); await close_menu(pg); await pg.mouse.click(900, 500); await pg.keyboard.type("Ev notu"); await pg.mouse.click(1500, 880)
+                await pg.wait_for_timeout(4000)
+                ids = await pg.evaluate("__chalkboard.store.index().boards.map(b=>b.id)")
+                ok("22.1 iki tahta da yardımcıya yazıldı", all(helper_file("h4", f"boards/{i}.json").exists() for i in ids) and len(ids) == 2, ids)
+                await pick(pg, "settings"); await pg.click("#sub .backup-now"); await pg.wait_for_timeout(2500)
+                files = sorted(p.name for p in docs_dir("h4").glob("Chalkboard-2*.chalkboard"))
+                bk = json.loads((docs_dir("h4") / files[-1]).read_text(encoding="utf-8")) if files else {}
+                ok("22.2 'Şimdi yedekle' Belgeler\\Chalkboard'a tek dosya yazıyor (2 tahta + mürekkep)", files and bk.get("format") == "chalkboard-backup" and len(bk["boards"]) == 2 and any(b["ink"] for b in bk["boards"]), files)
+                info = await pg.locator("#sub .backup-info").inner_text()
+                ok("22.3 ayarlarda son yedek zamanı görünüyor", "Son yedek" in info, info)
+                if files: shutil.copy(docs_dir("h4") / files[-1], restore_path)
+                # tahtaları boz, sonra geri yükle
+                await pg.evaluate("__chalkboard.store.boards.create('Silinecek')"); await pg.wait_for_timeout(300)
+                await pg.evaluate("(async()=>{const B=__chalkboard.store.boards;for(const b of [...B.list()]) if(b.name==='Tahta 1') await B.remove(b.id)})()"); await pg.wait_for_timeout(800)
+                await pick(pg, "settings"); await pg.click("#sub .backup-restore"); await pg.wait_for_timeout(1500)
+                conf = await pg.locator("#sub .confirm").inner_text()
+                await pg.click("#sub .confirm .txt.primary"); await pg.wait_for_timeout(3500)
+                rb = await pg.evaluate("[__chalkboard.store.index().boards.map(b=>b.name), __chalkboard.S.name]")
+                await pg.evaluate("__chalkboard.store.boards.switchTo(__chalkboard.store.index().boards.find(b=>b.name==='Tahta 1').id)"); await pg.wait_for_timeout(600)
+                ra = await pg.evaluate(INK_ALPHA, [290, 690, 600, 710])
+                safety = list(docs_dir("h4").glob("Chalkboard-before-restore-*.chalkboard"))
+                ok("22.4 geri yükleme: onay soruyor, önce güvenlik yedeği alıyor, tahtalar çizimleriyle geri geliyor", "2 tahta" in conf and sorted(rb[0]) == ["Ev", "Tahta 1"] and ra > 3000 and len(safety) == 1, (conf, rb, ra, len(safety)))
+                await pg.wait_for_timeout(3500)
+                ok("22.5 geri yüklemede silinen tahta yardımcıdan da kalktı", len(list(helper_file("h4", "boards").glob("*.json"))) == 2, [p.name for p in helper_file("h4", "boards").glob("*.json")])
+                await pick(pg, "settings"); await pg.click("#sub .export-png"); await pg.wait_for_timeout(2500)
+                pngs = list(docs_dir("h4").glob("Tahta 1-*.png"))
+                dims = Image.open(pngs[0]).size if pngs else None
+                ok("22.6 PNG olarak kaydet: tahtanın adıyla, tüm tahta boyutunda", pngs and dims == (1600, 900), (pngs, dims))
+                await pg.click("#sub .open-docs"); await pg.wait_for_timeout(400)
+                ok("22.7 'Klasörü aç' yalnız Belgeler\\Chalkboard'u açıyor", "TEST açılacaktı" in helper_log("h4") and "Chalkboard" in helper_log("h4").split("TEST açılacaktı")[-1].splitlines()[0])
+                await close_menu(pg)
+                autos = list(docs_dir("h4").glob("Chalkboard-auto-*.chalkboard"))
+                ok("22.8 haftalık otomatik yedek alınıyor ve en fazla 4 tutuluyor", 1 <= len(autos) <= 4, len(autos))
+                await c.close()
+                c, pg = await newpage(); await pg.wait_for_timeout(2000)
+                fresh = await pg.evaluate("[__chalkboard.store.index().boards.map(b=>b.name).sort(), __chalkboard.S.name]")
+                ok("22.9 boş profilde (Lively önbelleği kapalı) tüm tahtalar yardımcıdan geliyor", fresh[0] == ["Ev", "Tahta 1"], fresh)
+                await c.close()
+                # otomatik yedek kapalıysa alınmıyor
+                st, _ = hreq("/backup/config", b'{"auto":false}')        # yerel araç gibi (Origin yok)
+                stop_helper()
+                for p in docs_dir("h4").glob("Chalkboard-auto-*"): p.unlink()
+                start_helper("h4", fresh_pin=False, extra_env={"CHALKBOARD_TEST_AUTO_FIRST_SEC": "1", "CHALKBOARD_TEST_AUTO_DAYS": "0.00002"})
+                time.sleep(3)
+                ok("22.10 otomatik yedek kapatılınca alınmıyor", not list(docs_dir("h4").glob("Chalkboard-auto-*")))
+                stop_helper()
+
+                # ============ 23. Güvenlik (v4) ============
+                d5 = start_helper("h5")
+                O = None                      # yerel araç gibi (Origin başlığı yok); sayfa eşleşmesini bozmaz
+                r1 = [hreq(p_, origin="https://evil.example")[0] for p_ in ("/index", "/board/abcdef1234567890", "/backup/list")]
+                r2 = hreq("/backup/create", b"{}", origin="https://evil.example")[0]
+                ok("23.1 başka bir site tahtaları okuyamıyor, yedek alamıyor", r1 == [403, 403, 403] and r2 == 403, (r1, r2))
+                r3 = [hreq(p_, origin=O)[0] for p_ in ("/board/..%2F..%2Fx", "/board/ABCDEF12", "/board/abc")]
+                st4, body4 = hreq("/export/png?name=..%5C..%5CWindows%5Cevil%3Ax", b"\x89PNG\r\n\x1a\n" + b"0" * 64, origin=O)
+                exp = json.loads(body4).get("name", "")
+                ok("23.2 yol hileleri: geçersiz tahta kimliği reddediliyor; PNG adı temizleniyor ve yalnız Belgeler\\Chalkboard'a yazılıyor",
+                   r3 == [400, 400, 400] and st4 == 200 and "\\" not in exp and "/" not in exp and ":" not in exp and (docs_dir("h5") / exp).exists(), (r3, exp))
+                big = hreq("/index", b"{" + b" " * (1024 * 1024 + 10) + b"}", origin=O)[0]
+                notpng = hreq("/board/abcdef1234567890/ink", b"GIF89a" + b"0" * 64, origin=O)[0]
+                ok("23.3 boyut ve tür sınırları (dizin > 1 MB, PNG olmayan mürekkep reddediliyor)", big == 413 and notpng == 400, (big, notpng))
+                stop_helper()
+                evil_ix = {"v": 4, "updated": 9e12, "active": "nope", "boards": [{"id": f"b{i:015d}", "name": "<img src=x onerror=alert(1)>" * 3} for i in range(14)] + [{"id": "../../x"}],
+                           "settings": {"lang": "<script>", "idle": 99999, "pen": {"color": "url(http://evil.example)"}, "focus": "yes"}}
+                (d5 / "appdata" / "ChalkboardWallpaper" / "data").mkdir(parents=True, exist_ok=True)
+                helper_file("h5", "index.json").write_text(json.dumps(evil_ix), encoding="utf-8")
+                helper_file("h5", "boards/b000000000000000.json").write_text(json.dumps({"v": 4, "items": [{"type": "note", "kind": "list", "list": [{"t": "<b>x</b>" * 100, "d": "yes"}] * 500, "title": "<svg onload=alert(1)>"}]}), encoding="utf-8")
+                start_helper("h5", fresh_pin=True)
+                c, pg = await newpage(); await pg.wait_for_timeout(2200)
+                ev = await pg.evaluate("""(()=>{const I=__chalkboard.store.index(),S=__chalkboard.S;const n=S.items[0];return {nb:I.boards.length,active:I.active,lang:I.settings.lang,idle:I.settings.idle,
+                   pen:I.settings.pen.color,focus:I.settings.focus,list:n?n.list.length:-1,d:n?n.list[0].d:null,tl:n?n.list[0].t.length:0,
+                   scripts:document.querySelectorAll('#items img,#items script,#items svg[onload]').length,chip:document.getElementById('board-chip').textContent}})()""")
+                evilreq = [u for u in pg.requests if "evil.example" in u]
+                ok("23.4 kötü niyetli dizin/tahta temizleniyor: ≤10 tahta, geçersiz ayarlar varsayılana, liste ≤50 madde, HTML çalışmıyor",
+                   ev["nb"] == 10 and ev["lang"] == "auto" and ev["idle"] == 45 and ev["pen"].startswith("#") and ev["focus"] is False and ev["list"] == 50 and ev["d"] is False and ev["tl"] <= 300 and ev["scripts"] == 0 and not evilreq and not pg.errors, ev)
+                bad = await pg.evaluate("""(()=>{const st=__chalkboard.store.backup;const r=[];
+                   r.push(st.parse('not json').error); r.push(st.parse(JSON.stringify({format:'x'})).error);
+                   const p=st.parse(JSON.stringify({format:'chalkboard-backup',version:1,index:{v:4,active:'a1b2c3d4e5f60718',boards:[{id:'a1b2c3d4e5f60718',name:'<i>x</i>'},{id:'../evil'}],settings:{}},
+                     boards:[{id:'a1b2c3d4e5f60718',state:{items:[{type:'note',title:'<script>alert(1)</script>'}],world:{w:1e9,h:5,R:99}},ink:'PHNjcmlwdD4='},{id:'../evil',state:{}}]}));
+                   r.push(p.index.boards.length, p.boards.get('a1b2c3d4e5f60718').state.world.w<=20000);
+                   r.push(__chalkboard.store.backup && (()=>{const b=atob('PHNjcmlwdD4=');return b})());
+                   return r})()""")
+                png_ok = await pg.evaluate("import('./js/state.js').then(m=>[m.pngFromBase64('PHNjcmlwdD4='), !!m.pngFromBase64('iVBORw0KGgo=')])")
+                ok("23.5 bozuk/kötü niyetli yedek dosyası: reddediliyor ya da temizleniyor; PNG olmayan mürekkep alınmıyor", bad[:4] == ["json", "format", 1, True] and png_ok == [None, True], (bad, png_ok))
+                await c.close(); stop_helper()
+
+            # ============ 24. Sürüm 3'ten güncelleme (eski yardımcı → yeni yardımcı) ============
+            old_ps = TMP / "ChalkboardHelper_v3.ps1"
+            try: old_ps.write_text(subprocess.run(["git", "-C", str(HERE.parent), "show", "65e34a0:helper/ChalkboardHelper.ps1"], capture_output=True, text=True, encoding="utf-8").stdout.lstrip("\ufeff"), encoding="utf-8-sig")
+            except Exception: pass
+            if PWSH and old_ps.exists() and old_ps.stat().st_size > 1000:
+                d6 = helper_dir("h6"); dd = d6 / "appdata" / "ChalkboardWallpaper" / "data"; dd.mkdir(parents=True, exist_ok=True)
+                png = io.BytesIO(); im = Image.new("RGBA", (1600, 900), (0, 0, 0, 0)); ImageDraw.Draw(im).line((200, 600, 900, 600), fill=(245, 242, 234, 255), width=12); im.save(png, "PNG")
+                (dd / "ink.png").write_bytes(png.getvalue())
+                (dd / "state.json").write_text(json.dumps({"v": 2, "updated": 1765000000000, "zTop": 2, "world": {"w": 1600, "h": 900, "R": 1},
+                    "settings": {"theme": "cork", "pen": {"color": "#ff5563", "size": 4}},
+                    "items": [{"id": "v3note0001", "type": "note", "x": 900, "y": 300, "title": "Sürüm 3", "text": "Eski not", "color": "#fff27a"}], "arrows": []}), encoding="utf-8")
+                start_helper("h6", script=old_ps)
+                c, pg = await newpage(); await pg.wait_for_timeout(1800)
+                seen = await pg.evaluate("[__chalkboard.S.items.map(i=>i.title).join(','), __chalkboard.S.theme, __chalkboard.helper.version]")
+                warn = await pg.locator("#toast").inner_text()
+                ok("24.1 yeni duvar kâğıdı + eski yardımcı: eski tahta görünüyor, güncelleme uyarısı çıkıyor", seen == ["Sürüm 3", "cork", 3] and "install.cmd" in warn, (seen, warn))
+                stop_helper(); start_helper("h6", fresh_pin=True)          # install.cmd: yeni yardımcı + eşleşme sıfırlanır
+                await pg.wait_for_timeout(9000)
+                ix = json.loads(helper_file("h6", "index.json").read_text(encoding="utf-8")) if helper_file("h6", "index.json").exists() else {}
+                bfiles = [p_.name for p_ in helper_file("h6", "boards").glob("*")]
+                ok("24.2 install.cmd'den sonra eski tahta 'Tahta 1' olarak yeni biçime taşınıp diske yazıldı", ix.get("boards", [{}])[0].get("name") == "Tahta 1" and len(bfiles) == 2, (ix.get("boards"), bfiles))
+                await c.close()
+                c, pg = await newpage(); await pg.wait_for_timeout(1800)
+                got = await pg.evaluate("[__chalkboard.S.items.map(i=>i.title).join(','), __chalkboard.S.theme, __chalkboard.S.settings.pen.color]")
+                a = await pg.evaluate(INK_ALPHA, [200, 594, 900, 606])
+                ok("24.3 boş profilde taşınmış tahta notu, teması, ayarları ve çizimiyle geliyor", got == ["Sürüm 3", "cork", "#ff5563"] and a > 100000, (got, a))
+                await c.close(); stop_helper()
+
             # ============ 15. Kalıcılık (tarayıcı deposu) ============
             c, pg = await newpage()
             await pick(pg, "note"); await close_menu(pg); await pg.mouse.click(900, 600); await pg.keyboard.type("Kalıcı başlık"); await pg.keyboard.press("Enter"); await pg.keyboard.type("içerik"); await pg.mouse.click(1500, 880)
             await pick(pg, "settings"); await pg.click("#sub .theme.t-lined"); await close_menu(pg)
             await pg.wait_for_timeout(2500)
             await pg.reload(); await wait_ready(pg); await pg.wait_for_timeout(800)
-            got = await state(pg, "[S.items.some(i=>i.title==='Kalıcı başlık'&&i.text==='içerik'), S.settings.theme]")
+            got = await state(pg, "[S.items.some(i=>i.title==='Kalıcı başlık'&&i.text==='içerik'), S.theme]")
             ok("15.1 yeniden açınca not (başlık+içerik) ve tema yerinde", got == [True, "lined"], got)
             ok("15.2 hiçbir aşamada sayfa hatası yok", not pg.errors, pg.errors[:3])
             await c.close()

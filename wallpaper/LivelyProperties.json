@@ -2,7 +2,7 @@
   "gif": {
     "type": "folderDropdown",
     "value": "",
-    "text": "Hareketli GIF (saydam)",
+    "text": "Animated GIF / Hareketli GIF (saydam)",
     "filter": "*.gif|*.webp|*.png",
     "folder": "media"
   }

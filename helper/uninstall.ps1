@@ -1,4 +1,9 @@
-﻿# Chalkboard Wallpaper - yardımcı programı kaldır
+﻿# Chalkboard Wallpaper - yardımcı programı kaldır / remove the helper app
+$tr = ((Get-UICulture).TwoLetterISOLanguageName -eq 'tr')
+function Say([string]$t, [string]$e, [string]$color = '') {
+    $m = if ($tr) { $t } else { $e }
+    if ($color) { Write-Host $m -ForegroundColor $color } else { Write-Host $m }
+}
 $dst = Join-Path $env:LOCALAPPDATA 'ChalkboardWallpaper'
 try { Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:51777/quit' -TimeoutSec 3 | Out-Null } catch {}
 
@@ -7,7 +12,8 @@ Remove-Item $lnkPath -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $dst 'ChalkboardHelper.ps1'), (Join-Path $dst 'start-helper.vbs') -Force -ErrorAction SilentlyContinue
 
 Write-Host ''
-Write-Host '  Yardimci program durduruldu ve otomatik baslatma kaldirildi.' -ForegroundColor Green
-Write-Host "  Cizim yedegin silinmedi: $dst\data"
-Write-Host '  (Tamamen silmek istersen bu klasoru elle silebilirsin.)'
+Say '  Yardimci program durduruldu ve otomatik baslatma kaldirildi.' '  The helper app was stopped and removed from startup.' 'Green'
+Say "  Tahtalarin silinmedi: $dst\data" "  Your boards were not deleted: $dst\data"
+Say '  Yedeklerin: Belgeler\Chalkboard' '  Your backups: Documents\Chalkboard'
+Say '  (Tamamen silmek istersen bu klasorleri elle silebilirsin.)' '  (To remove everything, delete these folders yourself.)'
 Write-Host ''
