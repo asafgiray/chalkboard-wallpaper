@@ -11,14 +11,15 @@ import * as gesture from './gesture.js';
 import {T} from './i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-let svg, temp = null;
+let svg, liveSvg, temp = null, liveIds = [];
 const nodes = new Map();      // ok id -> {g, hit, line, head}
 const dirty = new Set();
 let frame = false;
 
 export function init() {
   svg = $('#arrows');
-  app.arrows = {renderAll, updateFor, removeFor, beginAt, drawTo, geometry};
+  liveSvg = $('#arrows-live');
+  app.arrows = {renderAll, updateFor, removeFor, beginAt, drawTo, geometry, live};
 }
 
 /* ---------------- Geometri ---------------- */
@@ -95,7 +96,21 @@ function paint(a) {
   n.line.setAttribute('stroke', a.color); n.line.setAttribute('stroke-width', a.width);
   n.head.setAttribute('fill', a.color); n.head.setAttribute('stroke', a.color);
 }
+// Sürüklenen öğenin okları ayrı, küçük bir katmana alınır: 800 okluk ana katman her karede yeniden çizilmez
+export function live(itemId) {
+  for (let i = liveIds.length - 1; i >= 0; i--) {             // eski sıralarına geri koy
+    const {g, next} = liveIds[i];
+    if (next && next.parentNode === svg) svg.insertBefore(g, next); else svg.append(g);
+  }
+  liveIds = [];
+  if (!itemId) return;
+  for (const a of app.S.arrows) if (a.a.item === itemId || a.b.item === itemId) {
+    const n = nodes.get(a.id); if (!n || n.g.parentNode !== svg) continue;
+    liveIds.push({g: n.g, next: n.g.nextSibling}); liveSvg.append(n.g);
+  }
+}
 export function renderAll() {
+  liveIds = [];
   for (const n of nodes.values()) n.g.remove();
   nodes.clear();
   for (const a of app.S.arrows) build(a);

@@ -51,8 +51,15 @@ export function commit(before) {
   if (after === before) return false;
   const apply = json => {
     const d = JSON.parse(json);
-    app.S.items = d.items; app.S.arrows = d.arrows; app.S.zTop = Math.max(app.S.zTop, d.zTop);
-    app.items.renderAll(); app.arrows.renderAll();
+    // Aynı kimlikli öğelerin nesnesi korunur (ekrandaki öğenin olay işleyicileri o nesneyi tutar)
+    const cur = new Map(app.S.items.map(i => [i.id, i]));
+    app.S.items = d.items.map(n => {
+      const o = cur.get(n.id); if (!o) return n;
+      for (const k of Object.keys(o)) if (!(k in n)) delete o[k];
+      return Object.assign(o, n);
+    });
+    app.S.arrows = d.arrows; app.S.zTop = Math.max(app.S.zTop, d.zTop);
+    app.items.sync(); app.arrows.renderAll();
     app.touch();
   };
   push({kind: 'doc', bytes: (before.length + after.length) * 2, undo: () => apply(before), redo: () => apply(after)});

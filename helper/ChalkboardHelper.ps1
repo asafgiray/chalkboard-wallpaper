@@ -69,6 +69,29 @@ function Write-Log([string]$msg) {
     } catch {}
 }
 
+# Reddedilen istekler: sel hâlinde gelirse günlük şişmesin (5 sn'de bir satır)
+$script:DenyLast = [DateTime]::MinValue; $script:DenyCount = 0
+function Write-DenyLog([string]$what) {
+    $script:DenyCount++
+    if (([DateTime]::UtcNow - $script:DenyLast).TotalSeconds -lt 5) { return }
+    $w = if ($what.Length -gt 200) { $what.Substring(0, 200) + '…' } else { $what }
+    Write-Log "Reddedildi ($($script:DenyCount)): $w"
+    $script:DenyLast = [DateTime]::UtcNow; $script:DenyCount = 0
+}
+
+# Derinliği sınırlı JSON okuma: aşırı iç içe veri (JSON bombası) ayrıştırıcıyı çökertemez
+function ConvertFrom-SafeJson([string]$text, [int]$maxDepth = 32) {
+    if (-not $text) { return $null }
+    $d = 0; $inStr = $false; $esc = $false
+    foreach ($ch in $text.ToCharArray()) {
+        if ($inStr) { if ($esc) { $esc = $false } elseif ($ch -eq '\') { $esc = $true } elseif ($ch -eq '"') { $inStr = $false }; continue }
+        if ($ch -eq '"') { $inStr = $true }
+        elseif ($ch -eq '{' -or $ch -eq '[') { $d++; if ($d -gt $maxDepth) { throw 'json-depth' } }
+        elseif ($ch -eq '}' -or $ch -eq ']') { $d-- }
+    }
+    return (ConvertFrom-Json $text)
+}
+
 # ---------- Tek kopya çalışsın ----------
 try {
     $created = $false
@@ -121,7 +144,7 @@ function New-Id {
 function ConvertTo-JsonText($obj) { return (ConvertTo-Json -InputObject $obj -Compress -Depth 4) }
 function Read-JsonFile([string]$path) {
     if (-not (Test-Path $path)) { return @() }
-    try { return @(ConvertFrom-Json ([IO.File]::ReadAllText($path, $Utf8)) | ForEach-Object { $_ }) } catch { return @() }
+    try { return @(ConvertFrom-SafeJson ([IO.File]::ReadAllText($path, $Utf8)) | ForEach-Object { $_ }) } catch { return @() }
 }
 function Write-AtomicBytes([string]$path, [byte[]]$bytes) {
     $tmp = "$path.tmp"
@@ -192,7 +215,7 @@ function Get-UniquePath([string]$dir, [string]$base, [string]$ext) {
     return $p
 }
 function Get-SafeName([string]$name) {
-    $n = ($name -replace '[\\/:*?"<>|\x00-\x1f]', '' -replace '\.\.+', '.').Trim().Trim('.')
+    $n = ($name -replace '[\\/:*?"<>|\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]', '' -replace '\.\.+', '.').Trim().Trim('.')
     if ($n.Length -gt 60) { $n = $n.Substring(0, 60).Trim() }
     if (-not $n -or $n -match '^(CON|PRN|AUX|NUL|COM\d|LPT\d)$') { $n = 'Chalkboard' }
     return $n
@@ -202,7 +225,7 @@ function New-Backup([string]$kind) {
     if (-not (Test-Path $IndexFile)) { return $null }
     $indexText = [IO.File]::ReadAllText($IndexFile, $Utf8)
     if (-not $indexText.TrimStart().StartsWith('{')) { return $null }
-    $ix = ConvertFrom-Json $indexText
+    $ix = ConvertFrom-SafeJson $indexText
     $docs = Get-DocsDir
     $stamp = Get-Date -Format 'yyyy-MM-dd-HHmm'
     $base = switch ($kind) { 'auto' { "Chalkboard-auto-$stamp" } 'safety' { "Chalkboard-before-restore-$stamp" } default { "Chalkboard-$stamp" } }
@@ -241,7 +264,7 @@ function New-Backup([string]$kind) {
     return (Split-Path -Leaf $path)
 }
 function Get-Config {
-    if (Test-Path $ConfigFile) { try { return (ConvertFrom-Json ([IO.File]::ReadAllText($ConfigFile, $Utf8))) } catch {} }
+    if (Test-Path $ConfigFile) { try { return (ConvertFrom-SafeJson ([IO.File]::ReadAllText($ConfigFile, $Utf8))) } catch {} }
     return [pscustomobject]@{ autoBackup = $false }
 }
 # Haftalık otomatik yedek (duvar kâğıdının ayarı açıksa)
@@ -325,13 +348,16 @@ $script:PendingSince = [DateTime]::MinValue
 $script:Quit = $false
 
 function Handle-Client([System.Net.Sockets.TcpClient]$client) {
-    $client.ReceiveTimeout = 5000; $client.SendTimeout = 15000
+    # Başlıklar en geç 1,5 sn içinde tamamlanmalı: yarım bırakılan bağlantılar (slowloris) yardımcıyı kilitleyemez
+    $client.ReceiveTimeout = 1500; $client.SendTimeout = 15000
     $stream = $client.GetStream()
     $script:Cors = ''
     $buf = New-Object byte[] 65536
     $ms = New-Object IO.MemoryStream
     $headerEnd = -1
+    $deadline = [DateTime]::UtcNow.AddMilliseconds(1500)
     while ($headerEnd -lt 0) {
+        if ([DateTime]::UtcNow -gt $deadline) { return }
         $n = $stream.Read($buf, 0, $buf.Length)
         if ($n -le 0) { return }
         $ms.Write($buf, 0, $n)
@@ -339,6 +365,7 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
         $headerEnd = [Text.Encoding]::ASCII.GetString($ms.GetBuffer(), 0, $len).IndexOf("`r`n`r`n")
         if ($headerEnd -lt 0 -and $ms.Length -gt 32768) { return }
     }
+    $client.ReceiveTimeout = 10000                  # gövde: büyük ama kesintisiz yükleme
     $lines = [Text.Encoding]::ASCII.GetString($ms.GetBuffer(), 0, $headerEnd) -split "`r`n"
     $parts = $lines[0] -split ' '
     if ($parts.Count -lt 2) { return }
@@ -357,7 +384,7 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
     # 2) Kaynak (Origin) ve eşleşme
     $origin = [string]$hdr['origin']
     $access = Test-Access $origin ([string]$hdr['sec-fetch-site'])
-    if ($access -eq 'deny') { Write-Log "Reddedildi: $origin $method $path"; Send-Response $stream 403 (Json '{"error":"origin"}'); return }
+    if ($access -eq 'deny') { Write-DenyLog "$origin $method $path"; Send-Response $stream 403 (Json '{"error":"origin"}'); return }
     if ($origin) {
         $script:Cors = "Access-Control-Allow-Origin: $origin`r`nVary: Origin`r`nAccess-Control-Allow-Methods: GET, POST`r`n" +
                        "Access-Control-Allow-Headers: Content-Type`r`nAccess-Control-Allow-Private-Network: true`r`n"
@@ -451,7 +478,7 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
         }
         'POST /backup/create' {
             $kind = 'manual'
-            try { if ((ConvertFrom-Json ($Utf8.GetString($body))).tag -eq 'before-restore') { $kind = 'safety' } } catch {}
+            try { if ((ConvertFrom-SafeJson ($Utf8.GetString($body))).tag -eq 'before-restore') { $kind = 'safety' } } catch {}
             $name = New-Backup $kind
             if ($name) { Send-Response $stream 200 (Json (ConvertTo-JsonText ([pscustomobject]@{ name = $name }))) }
             else { Send-Response $stream 200 (Json '{"error":"empty"}') }
@@ -471,7 +498,7 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
         }
         'POST /backup/config' {
             $auto = $false
-            try { $auto = [bool](ConvertFrom-Json ($Utf8.GetString($body))).auto } catch {}
+            try { $auto = [bool](ConvertFrom-SafeJson ($Utf8.GetString($body))).auto } catch {}
             Write-AtomicBytes $ConfigFile ($Utf8.GetBytes((ConvertTo-JsonText ([pscustomobject]@{ autoBackup = $auto }))))
             Send-Response $stream 200 (Json '{"ok":true}')
         }
@@ -526,7 +553,7 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
         }
         'POST /folders/open' {
             $id = $null
-            try { $id = (ConvertFrom-Json ($Utf8.GetString($body))).id } catch {}
+            try { $id = (ConvertFrom-SafeJson ($Utf8.GetString($body))).id } catch {}
             if ($id -notmatch '^[a-f0-9]{16}$') { Send-Response $stream 400 (Json '{"ok":false}'); break }
             $f = Get-Folders | Where-Object { $_.id -eq $id } | Select-Object -First 1
             if (-not $f -or -not [IO.Directory]::Exists($f.path)) { Send-Response $stream 404 (Json '{"ok":false}'); break }
@@ -537,7 +564,7 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
         }
         'POST /folders/remove' {
             $id = $null
-            try { $id = (ConvertFrom-Json ($Utf8.GetString($body))).id } catch {}
+            try { $id = (ConvertFrom-SafeJson ($Utf8.GetString($body))).id } catch {}
             if ($id -notmatch '^[a-f0-9]{16}$') { Send-Response $stream 400 (Json '{"ok":false}'); break }
             Save-Folders @(Get-Folders | Where-Object { $_.id -ne $id })
             Send-Response $stream 200 (Json '{"ok":true}')

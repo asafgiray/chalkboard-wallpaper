@@ -9,7 +9,7 @@
 // bozuk ya da kötü niyetli bir yedek sayfaya kod/stil sızdıramaz.
 import {PALETTES, NOTE_COLORS, FOLDER_COLORS, PEN_SIZES, CHALK_SIZES, ERASER_SIZES, ARROW_WIDTHS, MARKER_SIZES,
         SHAPE_PEN_SIZES, IDLE_OPTIONS, THEMES, LIMITS, ALL_EMOJIS, EMOJI_DEFAULT} from './config.js';
-import {num, str, color, oneOf, uid} from './util.js';
+import {num, str, color, oneOf, uid, pngSize, pngSafe} from './util.js';
 
 const THEME_IDS = THEMES.map(t => t.id);
 const SIZE_KEYS = ['s', 'm', 'l'];
@@ -207,7 +207,7 @@ export function pngFromBase64(b64) {
   try {
     const bin = atob(b64), u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    if (u8[0] !== 0x89 || u8[1] !== 0x50 || u8[2] !== 0x4E || u8[3] !== 0x47) return null;
+    if (!pngSafe(pngSize(u8))) return null;              // PNG değil ya da açılınca dev boyutta (bomba)
     return new Blob([u8], {type: 'image/png'});
   } catch (_) { return null; }
 }

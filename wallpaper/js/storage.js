@@ -54,7 +54,10 @@ async function ping() {
   app.ui && app.ui.refreshStatus();
   return j;
 }
-function lost() { if (H.ok) { H.ok = false; app.ui && app.ui.refreshStatus(); } }
+function lost() {
+  if (H.ok) { H.ok = false; app.ui && app.ui.refreshStatus(); }
+  retrySoon();
+}
 
 async function getJSON(path, ms = 6000) {
   const r = await call(path, {}, ms);
@@ -348,21 +351,36 @@ function afterConnect() {
   app.ui && app.ui.refresh();
 }
 const bootTime = Date.now();
+let retryT = 0, misses = 0;
 function retryLoop() {
-  connectHelper();
+  clearTimeout(retryT);
+  connectHelper().then(() => { if (H.ok) misses = 0; });
   // eski sürüm yardımcı çalışıyorsa sık dene: install.cmd ile güncellenince hemen bağlansın
   const old = H.ok && H.paired && H.version < HELPER_MIN_VERSION;
-  setTimeout(retryLoop, H.ok && !old ? 60000 : (old || Date.now() - bootTime < 120000 ? 4000 : 30000));
+  const wait = H.ok && !old ? 60000 : (old || Date.now() - bootTime < 120000 ? 4000 : Math.min(30000, 4000 * 2 ** Math.min(3, misses++)));
+  retryT = setTimeout(retryLoop, wait);
+}
+// Bağlantı koptu (yardımcı yeniden başlatıldı/çöktü): beklemeden yeniden dene, giderek seyrelt
+function retrySoon() {
+  if (!IX) return;
+  clearTimeout(retryT);
+  retryT = setTimeout(retryLoop, Math.min(30000, 3000 * 2 ** Math.min(3, misses)));
 }
 // Bağlıyken dakikada bir yoklama (yardımcı kapandıysa fark et)
 setInterval(async () => { if (H.ok) { try { await ping(); } catch (_) { lost(); } } }, 60000);
 
 /* ---------------- Tahtalar ---------------- */
-let busy = false;
+let busy = false, wantBoard = null;
 async function exclusive(fn) {
   if (busy) return {error: 'busy'};
   busy = true;
-  try { return await fn(); } finally { busy = false; }
+  try { return await fn(); }
+  finally {
+    busy = false;
+    // başka bir işlem sürerken istenen tahta geçişi şimdi yapılır
+    if (wantBoard && wantBoard !== (app.S && app.S.id)) setTimeout(() => wantBoard && boards.switchTo(wantBoard), 0);
+    else wantBoard = null;
+  }
 }
 async function writeBoard(meta, ink) {
   await idb.set('board:' + meta.id, {meta, ink}).catch(() => {});
@@ -373,14 +391,23 @@ export const boards = {
   list: () => IX.boards,
   activeId: () => app.S.id,
   limit: LIMITS.boards,
+  // Art arda tıklamada son istenen tahta kazanır (aradakiler atlanır)
   async switchTo(id) {
-    if (!entry(id) || id === app.S.id) return {ok: true};
+    if (!entry(id)) return {ok: false};
+    wantBoard = id;
+    if (busy) return {ok: true, queued: true};
+    if (id === app.S.id) return {ok: true};
     return exclusive(async () => {
-      await flush();
-      IX.active = id;
-      await loadActive();
-      touchIndex();
+      while (wantBoard && entry(wantBoard) && wantBoard !== app.S.id) {
+        const target = wantBoard;
+        await flush();
+        IX.active = target;
+        await loadActive();
+        touchIndex();
+      }
+      wantBoard = null;
       sendSnapshot();
+      app.ui && app.ui.refresh();
       return {ok: true};
     });
   },

@@ -775,7 +775,7 @@ async def main():
                    r.push(p.index.boards.length, p.boards.get('a1b2c3d4e5f60718').state.world.w<=20000);
                    r.push(__chalkboard.store.backup && (()=>{const b=atob('PHNjcmlwdD4=');return b})());
                    return r})()""")
-                png_ok = await pg.evaluate("import('./js/state.js').then(m=>[m.pngFromBase64('PHNjcmlwdD4='), !!m.pngFromBase64('iVBORw0KGgo=')])")
+                png_ok = await pg.evaluate("import('./js/state.js').then(m=>[m.pngFromBase64('PHNjcmlwdD4='), !!m.pngFromBase64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4XmNgYGBgAAAABQABGWkDzwAAAABJRU5ErkJggg==')])")
                 ok("23.5 bozuk/kötü niyetli yedek dosyası: reddediliyor ya da temizleniyor; PNG olmayan mürekkep alınmıyor", bad[:4] == ["json", "format", 1, True] and png_ok == [None, True], (bad, png_ok))
                 await c.close(); stop_helper()
 

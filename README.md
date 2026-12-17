@@ -266,7 +266,9 @@ wallpaper/              the Lively wallpaper / Lively'ye giden duvar kâğıdı
   js/dedupe.js          double-keystroke fix
 helper/                 helper app (Windows PowerShell 5.1)
 dist/ChalkboardWallpaper.zip
-tests/run_tests.py      automated tests (Playwright + the real helper on PowerShell 7)
+tests/run_tests.py      feature, user-behaviour and upgrade tests (Playwright + the real helper on PowerShell 7)
+tests/stress_tests.py   extreme usage: full boards, 16 MP ink, undo storms, board-switch races, crashes
+tests/attack_tests.py   security: DNS rebinding, origin spoofing, malformed HTTP, DoS, JSON/PNG bombs, XSS
 ```
 
 Rebuild the package / paketi yeniden oluştur (PowerShell):
@@ -278,7 +280,11 @@ Run the tests / testleri çalıştır (no Windows needed / Windows gerekmez):
 ```bash
 pip install playwright pillow && playwright install chromium
 python tests/run_tests.py          # optional: PWSH=/path/to/pwsh CHROME=/path/to/chrome
+python tests/stress_tests.py
+python tests/attack_tests.py
 ```
+
+Found a security problem? Please read [SECURITY.md](SECURITY.md). / Güvenlik açığı mı buldun? [SECURITY.md](SECURITY.md)'yi oku.
 
 Issues and pull requests are welcome. / Hata bildirimleri ve katkılar memnuniyetle karşılanır.
 

@@ -7,10 +7,10 @@
 import {app} from './app.js';
 import {$} from './util.js';
 
-let stage, svg;
+let stage, svg, live;
 
 export function init() {
-  stage = $('#stage'); svg = $('#arrows');
+  stage = $('#stage'); svg = $('#arrows'); live = $('#arrows-live');
   app.toWorld = (cx, cy) => ({x: (cx - app.view.ox) / app.view.s, y: (cy - app.view.oy) / app.view.s});
   app.toScreen = (x, y) => ({x: x * app.view.s + app.view.ox, y: y * app.view.s + app.view.oy});
   app.layout = layout;
@@ -36,8 +36,7 @@ export function layout() {
   app.view = {s, ox, oy, vw, vh};
   stage.style.width = W + 'px'; stage.style.height = H + 'px';
   stage.style.transform = `translate(${ox}px,${oy}px) scale(${s})`;
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  for (const s of [svg, live]) { s.setAttribute('viewBox', `0 0 ${W} ${H}`); s.setAttribute('width', W); s.setAttribute('height', H); }
   document.body.classList.toggle('scaled', s < 1);
 }
 

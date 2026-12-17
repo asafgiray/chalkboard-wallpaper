@@ -65,14 +65,33 @@ export async function fetchT(url, ms, opts = {}) {
   finally { clearTimeout(t); }
 }
 
+// PNG başlığındaki boyut (açılmadan önce): sıkıştırma bombalarına karşı
+export function pngSize(u8) {
+  if (!u8 || u8.length < 24 || u8[0] !== 0x89 || u8[1] !== 0x50 || u8[2] !== 0x4E || u8[3] !== 0x47) return null;
+  const dv = new DataView(u8.buffer, u8.byteOffset, 24);
+  return {w: dv.getUint32(16), h: dv.getUint32(20)};
+}
+export const pngSafe = s => !!s && s.w > 0 && s.h > 0 && s.w <= 16384 && s.h <= 16384 && s.w * s.h <= 40e6;
+
 export const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 
 export function canvas(w, h) {
   const c = document.createElement('canvas'); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0); return c;
 }
 
-// Metni verilen genişliğe sar (tuval çizimi için)
+// Metni verilen genişliğe sar (tuval çizimi için). Sonuç önbelleğe alınır: kilit ekranı resmi her
+// değişiklikte yeniden çizilir, ama notların çoğu değişmemiştir.
+const wrapCache = new Map();
 export function wrapLines(x, text, maxW) {
+  const key = x.font + '|' + Math.round(maxW) + '|' + text;
+  const hit = wrapCache.get(key);
+  if (hit) { wrapCache.delete(key); wrapCache.set(key, hit); return hit; }
+  const out = wrapNow(x, text, maxW);
+  wrapCache.set(key, out);
+  if (wrapCache.size > 1500) wrapCache.delete(wrapCache.keys().next().value);
+  return out;
+}
+function wrapNow(x, text, maxW) {
   const out = [];
   String(text || '').split('\n').forEach(par => {
     let line = '';

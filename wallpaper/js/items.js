@@ -24,7 +24,7 @@ export function init() {
       app.arrows && app.arrows.updateFor(id);
     }
   });
-  app.items = {renderAll, addNote, addSticker, addFolder, welcome, remove, box, find, el: id => els.get(id),
+  app.items = {renderAll, sync, addNote, addSticker, addFolder, welcome, remove, box, find, el: id => els.get(id),
                itemAt, highlight, startEdit, label,
                openFolder: f => openFolder(els.get(f.id), f)};
 }
@@ -59,13 +59,36 @@ function place(el, it) {
   el.style.setProperty('--r', (it.rot || 0) + 'deg');
 }
 
+// Hepsi önce eklenir, sonra tek seferde ölçülür: öğe başına ayrı yerleşim hesabı (600 öğede saniyeler) olmaz
 export function renderAll() {
   for (const e of els.values()) { ro.unobserve(e); e.remove(); }
-  els.clear(); boxes.clear();
-  for (const it of app.S.items) render(it);
+  els.clear(); boxes.clear(); shown.clear();
+  const frag = document.createDocumentFragment(), made = [];
+  for (const it of app.S.items) { const el = build(it); frag.append(el); made.push([it, el]); }
+  layer.append(frag);
+  for (const [it, el] of made) { boxes.set(it.id, {w: el.offsetWidth, h: el.offsetHeight}); ro.observe(el); }
 }
 
+// Yalnız değişen öğeleri yeniden çiz (geri al/yinele dolu tahtada da anlık olsun)
+const shown = new Map();        // id -> son çizilen hâlin JSON'u
+export function sync() {
+  const want = new Map(app.S.items.map(it => [it.id, it]));
+  for (const [id, el] of els) if (!want.has(id)) { ro.unobserve(el); el.remove(); els.delete(id); boxes.delete(id); shown.delete(id); }
+  for (const it of app.S.items) {
+    const j = JSON.stringify(it);
+    if (shown.get(it.id) === j && els.has(it.id)) continue;
+    rerender(it);
+  }
+}
 function render(it) {
+  const el = build(it);
+  layer.append(el);
+  boxes.set(it.id, {w: el.offsetWidth, h: el.offsetHeight});
+  ro.observe(el);
+  return el;
+}
+function build(it) {
+  shown.set(it.id, JSON.stringify(it));
   let el;
   if (it.type === 'note') el = renderNote(it);
   else if (it.type === 'sticker') el = renderSticker(it);
@@ -73,9 +96,6 @@ function render(it) {
   el.dataset.id = it.id;
   if (it.locked) { el.classList.add('locked'); el.append(h('span', {class: 'pin', html: ICONS.pin, title: T('Sabitlendi')})); }
   place(el, it);
-  layer.append(el);
-  boxes.set(it.id, {w: el.offsetWidth, h: el.offsetHeight});
-  ro.observe(el);
   bindPress(el, it);
   els.set(it.id, el);
   return el;
@@ -117,6 +137,23 @@ function caretOffset(f) {
   return pre.toString().length;
 }
 
+/* ---------- Uzun yapıştırma/yazma sınırı ---------- */
+// Sınırı aşacak metin, alana girmeden kesilir (yüz binlerce karakter önce eklenip sonra silinmez)
+function limitInput(f, max, oneLine) {
+  const insert = (e, text) => {
+    if (e.defaultPrevented) return;
+    let t = oneLine ? text.replace(/\s*\n\s*/g, ' ') : text;
+    const sel = getSelection(), selected = sel.rangeCount && f.contains(sel.anchorNode) ? sel.toString().length : 0;
+    const room = max - (f.innerText.replace(/\n$/, '').length - selected);
+    if (t.length <= room && t === text) return;
+    e.preventDefault();
+    t = t.slice(0, Math.max(0, room));
+    if (t) document.execCommand('insertText', false, t);
+  };
+  f.addEventListener('paste', e => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t != null) insert(e, t); });
+  f.addEventListener('beforeinput', e => { if ((e.inputType === 'insertText' || e.inputType === 'insertReplacementText') && e.data && e.data.length > 1) insert(e, e.data); });
+}
+
 /* ---------- Not ---------- */
 function renderNote(n) {
   const w = NOTE_SIZES[n.size] || NOTE_SIZES.m;
@@ -135,6 +172,8 @@ function renderNote(n) {
   else fields.push([content, 'text']);
   for (const [f, key, idx] of fields) {
     attachDedupe(f);
+    const max = key === 'title' ? LIMITS.titleLen : key === 'row' ? LIMITS.listText : LIMITS.textLen;
+    limitInput(f, max, key !== 'text');
     f.addEventListener('input', () => {
       let v = f.innerText.replace(/\n$/, '');
       if (key !== 'text') v = v.replace(/\n/g, ' ');
@@ -383,6 +422,7 @@ function bindPress(el, it) {
         }
         // Uzun basma menüsü açıldıktan sonra da sürüklenebilir: menü kapanır, sürükleme başlar
         moved = true; before = hist().snap();
+        app.arrows.live(it.id);
         if (long) { app.ui.closeCtx(); long = false; }
         el.classList.remove('holding'); el.classList.add('dragging');
       }
@@ -398,6 +438,7 @@ function bindPress(el, it) {
       clearTimeout(timer);
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', finish); el.removeEventListener('pointercancel', finish);
       el.classList.remove('holding', 'dragging');
+      app.arrows.live(null);
       if (moved) { hist().commit(before); app.touch(); return; }
       if (blocked || long || hadCtx || ev.type !== 'pointerup') { app.touch(false); return; }
       tap(el, it, {target: downTarget});        // yakalama yüzünden bırakma olayı öğenin kendisine gelir
@@ -407,6 +448,7 @@ function bindPress(el, it) {
       clearTimeout(timer);
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', finish); el.removeEventListener('pointercancel', finish);
       el.classList.remove('holding', 'dragging');
+      app.arrows.live(null);
       it.x = ox; it.y = oy; place(el, it); app.arrows.updateFor(it.id);
       try { el.releasePointerCapture(e.pointerId); } catch (_) {}
     };

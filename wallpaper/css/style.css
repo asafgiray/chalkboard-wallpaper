@@ -17,7 +17,8 @@ canvas,img,svg{display:block}
 #gif{pointer-events:none;background-position:center}
 #gif[hidden]{display:none}
 #stage{position:fixed;left:0;top:0;transform-origin:0 0;contain:layout size}
-#inkimg,#ink,#surface,#arrows,#shape-preview{position:absolute;left:0;top:0}
+#inkimg,#ink,#surface,#arrows,#arrows-live,#shape-preview{position:absolute;left:0;top:0}
+#arrows-live{pointer-events:none;overflow:visible}
 #shape-preview{pointer-events:none;overflow:visible;width:1px;height:1px;display:none}
 #shape-preview path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none}
 /* odak modu: tahtadaki her şey gizli, yalnız arka plan ve menü */

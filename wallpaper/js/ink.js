@@ -12,7 +12,7 @@
 //   dikdörtgende): saydam boya kendi üstüne binince koyulaşıp lekelenmez.
 // - Şekil çizerken önizleme hafif bir SVG'dir; bırakınca bir kez tuvale işlenir.
 import {app} from './app.js';
-import {$, canvas, clamp} from './util.js';
+import {$, canvas, clamp, pngSize, pngSafe} from './util.js';
 import {LIMITS, MARKER_ALPHA} from './config.js';
 import * as gesture from './gesture.js';
 
@@ -88,6 +88,8 @@ export async function loadFrom(src) {
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       blob = new Blob([u8], {type: 'image/png'});
     } else return;
+    // açmadan önce boyutu denetle: bozuk/kötü niyetli dosya belleği tüketemesin
+    if (!pngSafe(pngSize(new Uint8Array(await blob.slice(0, 24).arrayBuffer())))) { blobCache = null; showCanvas(); scheduleSwap(50); return; }
     const bmp = await createImageBitmap(blob);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(bmp, 0, 0, ink.width, ink.height);
@@ -185,14 +187,30 @@ function region(x0, y0, x1, y1) {
   const W = clamp(Math.ceil(x1 * R), 0, ink.width) - X, H = clamp(Math.ceil(y1 * R), 0, ink.height) - Y;
   return W > 0 && H > 0 ? {X, Y, W, H} : null;
 }
+const BIG_REGION = 3e6;            // piksel: bundan büyük değişiklikler PNG olarak saklanır
 function record(rg, before, sx = rg && rg.X, sy = rg && rg.Y) {
   if (!rg || !app.history) return;
+  if (rg.W * rg.H > BIG_REGION) return recordBig(rg, before, sx, sy);
   const bytes = rg.W * rg.H * 8;
-  if (bytes > LIMITS.undoBytes) { app.history.clear(); return; }   // çok büyük: geri alınamaz
   const b = before.getContext('2d').getImageData(sx, sy, rg.W, rg.H);
   const a = ctx.getImageData(rg.X, rg.Y, rg.W, rg.H);
   const put = d => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.putImageData(d, rg.X, rg.Y); ctx.restore(); markChanged(); app.touch(); };
   app.history.push({kind: 'ink', bytes, undo: () => put(b), redo: () => put(a)});
+}
+// Ekranı boydan boya kesen çizgi: önceki/sonraki hâl arka planda PNG'ye sıkıştırılır (az bellek)
+function recordBig(rg, before, sx, sy) {
+  const crop = (src, x, y) => { const c = canvas(rg.W, rg.H); c.getContext('2d').drawImage(src, x, y, rg.W, rg.H, 0, 0, rg.W, rg.H); return c; };
+  const enc = c => new Promise(res => c.toBlob(b => { c.width = c.height = 0; res(b); }, 'image/png'));
+  const pb = enc(crop(before, sx, sy)), pa = enc(crop(ink, rg.X, rg.Y));
+  const put = async p => {
+    const blob = await p; if (!blob) return;
+    const bm = await createImageBitmap(blob);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(rg.X, rg.Y, rg.W, rg.H); ctx.drawImage(bm, rg.X, rg.Y); ctx.restore();
+    bm.close(); markChanged(); app.touch();
+  };
+  const entry = {kind: 'ink', bytes: 4e6, undo: () => put(pb), redo: () => put(pa)};
+  Promise.all([pb, pa]).then(([a, b]) => { entry.bytes = (a ? a.size : 0) + (b ? b.size : 0); });
+  app.history.push(entry);
 }
 async function drawBlob(blob) {
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ink.width, ink.height);
