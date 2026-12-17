@@ -16,9 +16,9 @@ Windows masaüstü için **etkileşimli siyah tahta** duvar kâğıdı. Masaüst
 
 - **Sol üstteki buton** menüyü açar/kapatır. Bir araca dokununca çeşitleri açılır. Aynı araca tekrar dokunursan araç bırakılır (masaüstü normal davranır).
 - Notlar ve emojiler **sürüklenerek** taşınır.
-- Nota/emojiye **basılı tut** (ya da sağ tıkla): renk veya emoji değiştir, boyut seç, sil.
+- Nota/emojiye **basılı tut**: renk veya emoji değiştir, boyut seç, sil.
 - Nota **dokun** → yaz. Dışarı dokununca kaydedilir.
-- `Ctrl + Z` geri alır (klavye girişi açıksa).
+- Geri almak için kalem, tebeşir ve silgi menüsündeki **↶** butonunu kullan. (`Ctrl + Z` bilerek yok: masaüstünde bu kısayol Windows Gezgini'nin son dosya işlemini geri alır.)
 
 ![Basılı tutma menüsü](docs/long-press.jpg)
 
@@ -41,12 +41,13 @@ Bu sayfada yeşil **Code** → **Download ZIP** → indirdiğin zip'i bir klasö
    *(Zip'i Lively penceresine sürükleyip bırakmak da olur.)*
 3. Kütüphanede çıkan **Chalkboard** kartına tıkla → **Uygula / Set as wallpaper**.
 
-### 4. Fare ve klavye girişini aç (önemli)
-Lively varsayılan olarak duvar kâğıdına tıklamaları iletmez.
+### 4. Lively ayarları (önemli)
+Lively → **Ayarlar (⚙)** → **Duvar kâğıdı (Wallpaper)** sekmesi:
 
-1. Lively → **Ayarlar (⚙)** → **Duvar kâğıdı (Wallpaper)** sekmesi
-2. **Duvar kâğıdı girişi (Wallpaper input)** → **Klavye (Keyboard)** seç
-   - *Fare (Mouse)* çizmek için yeterli; notlara **yazı yazmak** için *Klavye* gerekir.
+1. **Duvar kâğıdı girişi (Wallpaper input)** → **Klavye (Keyboard)** seç.
+   *Fare (Mouse)* çizmek için yeterli; notlara **yazı yazmak** için *Klavye* gerekir.
+2. **Web tarayıcısı** bölümünde **Disk önbelleği (Disk cache)** → **Açık**.
+   Bu kapalıyken (varsayılan) Lively duvar kâğıdına her açılışta boş bir tarayıcı deposu verir; çizimler yalnızca yardımcı programın disk yedeğinden geri gelebilir.
 3. **Genel (General)** sekmesinde **Windows ile başlat (Start with Windows)** açık olsun.
 
 ### 5. Masaüstü simgelerini gizle
@@ -56,8 +57,11 @@ Masaüstünde boş bir yere sağ tıkla → **Görünüm** → **Masaüstü simg
 
 > Simgeleri tutmak istersen onları sağa taşıyabilirsin; menü butonu sol üstte kalır.
 
-### 6. Kilit ekranı yardımcısını kur (isteğe bağlı ama önerilir)
-Bu küçük program iki iş yapar: tahtanın **yedeğini diske** kaydeder ve tahtanın son hâlini **kilit ekranı resmi** yapar.
+### 6. Yardımcı programı kur (önerilir)
+Bu küçük program üç iş yapar:
+- tahtanın **yedeğini diske** kaydeder (Lively'yi silsen bile çizimler geri gelir),
+- tahtanın son hâlini **kilit ekranı resmi** yapar,
+- çizerken başka bir pencere öne gelirse tahtada **istenmeyen çizgi** oluşmasını engeller.
 
 1. `helper` klasöründeki **`install.cmd`** dosyasına çift tıkla.
    - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: **Ek bilgi** → **Yine de çalıştır**.
@@ -78,6 +82,20 @@ Tahtaya bir şey çiz, ~5 saniye bekle, sonra **Windows + L**'ye bas. Kilit ekra
 
 ---
 
+## Diğer uygulamaları etkiler mi?
+
+Kısa cevap: **hayır**. Lively'nin kaynak koduna ve otomatik testlere göre:
+
+- **Tıklamalar ve tuşlar** duvar kâğıdına yalnızca **masaüstü öndeyken** iletilir. Tarayıcıda, Word'de, oyunda yazarken ya da tıklarken duvar kâğıdı hiçbir şey almaz.
+- Lively girdiyi yalnızca **dinler**, yakalamaz. Fare ve klavye diğer programlarda normal çalışır, gecikme olmaz.
+- **Fare hareketleri** ise varsayılan ayarda başka uygulamalardayken de duvar kâğıdına iletilir. Bu yüzden tahta boştayken çizim katmanını düz bir resim olarak gösterir. Tarayıcı testinde fare hareketi başına maliyet boş bir web sayfasıyla neredeyse aynı çıktı (~0,4 ms). Boşta CPU kullanımı ~%0.
+- Bir uygulama **tam ekran** olduğunda Lively duvar kâğıdını varsayılan olarak duraklatır.
+
+Bilmen gerekenler:
+- Başka bir pencereden masaüstüne geçtiğinde **ilk tıklama** bazen yalnızca masaüstünü öne getirir; ikinci tıklamada çizim başlar.
+- Notlara yazarken tuşlar **Windows masaüstüne de** gider. Simgeler gizliyse sorun olmaz; simgeler görünürken seçili bir simge varsa `Enter` onu açabilir, `Delete` silebilir. Bu yüzden simgeleri gizlemeni öneriyorum (Adım 5).
+- Sağ tık duvar kâğıdına iletilmez; Windows'un masaüstü menüsü açılır. Menüler için **basılı tut**.
+
 ## Nasıl çalışıyor?
 
 ```
@@ -97,7 +115,8 @@ helper/install.cmd / uninstall.cmd
 | Sorun | Çözüm |
 |---|---|
 | Tıklayınca çizmiyor | Lively ayarlarında *Wallpaper input* = *Mouse* veya *Keyboard* olmalı. Masaüstünün önünde pencere olmamalı (`Win + D`). |
-| Notlara yazı yazılmıyor | *Wallpaper input* = **Keyboard** yap. Bazı Lively sürümlerinde tuşlar iki kez basılmış gibi görünebilir; bu Lively'nin bilinen bir sorunudur. |
+| Notlara yazı yazılmıyor | *Wallpaper input* = **Keyboard** yap. Lively'de tuşların iki kez gelmesi bilinen bir sorundur; duvar kâğıdı 25 ms içinde gelen aynı tuşu yok sayarak bunu düzeltir. |
+| Bilgisayarı açınca çizimler gitti | Lively'de **Disk cache**'i aç (Adım 4) ve yardımcı programı kur (Adım 6). |
 | Menü butonu görünmüyor | Masaüstü simgelerini gizle (Adım 5). |
 | Kilit ekranı değişmiyor | Adım 7'yi kontrol et. Sonra `%LOCALAPPDATA%\ChalkboardWallpaper\helper.log` dosyasına bak. Yardımcıyı yeniden başlatmak için `install.cmd`'yi tekrar çalıştır. |
 | Çok monitör | Duvar kâğıdını yalnızca ana ekrana uygula ya da Lively'de **Ekranlara yay (Span)** düzenini seç. Her ekrana ayrı ayrı uygularsan ekranlar aynı kaydı kullandığı için birbirinin üstüne yazar. |
@@ -111,4 +130,11 @@ helper/install.cmd / uninstall.cmd
 
 ```powershell
 Compress-Archive -Path wallpaper\LivelyInfo.json, wallpaper\index.html, wallpaper\thumbnail.jpg -DestinationPath dist\ChalkboardWallpaper.zip -Force
+```
+
+Otomatik testler (Windows gerekmez; yardımcı programın yerine bir taklit sunucu kullanılır):
+
+```bash
+pip install playwright && playwright install chromium
+python tests/run_tests.py
 ```

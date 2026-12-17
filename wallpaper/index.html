@@ -20,8 +20,15 @@
     user-select:none;-webkit-user-select:none;font-family:"Segoe UI",system-ui,sans-serif;
     -webkit-tap-highlight-color:transparent}
   canvas{display:block}
-  #board,#ink{position:fixed;inset:0;width:100%;height:100%}
-  #ink{touch-action:none}
+  #board,#inkimg,#ink,#surface{position:fixed;inset:0;width:100%;height:100%}
+  #board{background-size:100% 100%}
+  /* Performans: boştayken çizim katmanı düz bir resim olarak gösterilir.
+     Tam ekran <canvas> her fare hareketinde yeniden çizildiği için yalnız
+     çizim sırasında görünür olur. (Lively fare hareketlerini başka
+     uygulamalardayken de duvar kâğıdına iletir.) */
+  #inkimg,#ink{pointer-events:none}
+  #ink{visibility:hidden}
+  #surface{touch-action:none}
   #layer{position:fixed;inset:0;pointer-events:none}
   .item{position:absolute;pointer-events:auto;touch-action:none;transform:rotate(var(--r,0deg));
     transition:transform .18s ease, box-shadow .18s ease, filter .18s ease}
@@ -115,8 +122,10 @@
 </style>
 </head>
 <body>
-<canvas id="board"></canvas>
+<div id="board"></div>
+<img id="inkimg" alt="">
 <canvas id="ink"></canvas>
+<div id="surface"></div>
 <div id="layer"></div>
 <div id="eraser-ring"></div>
 
@@ -185,6 +194,7 @@ const S = {
 
 const $ = s => document.querySelector(s);
 const board = $('#board'), ink = $('#ink'), layer = $('#layer');
+const surface = $('#surface'), inkImg = $('#inkimg'), boardCanvas = document.createElement('canvas');
 const fab = $('#fab'), panel = $('#panel'), toolsEl = $('#tools'), sub = $('#sub'), ctxEl = $('#ctx');
 const ring = $('#eraser-ring');
 let ictx = ink.getContext('2d');
@@ -211,8 +221,8 @@ document.documentElement.style.setProperty('--grain', `url(${grainCanvas.toDataU
 
 function drawBoard() {
   const k = dpr(), w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
-  board.width = w; board.height = h;
-  const x = board.getContext('2d'), r = mulberry32(7), M = Math.max(w, h);
+  boardCanvas.width = w; boardCanvas.height = h;
+  const x = boardCanvas.getContext('2d'), r = mulberry32(7), M = Math.max(w, h);
   x.fillStyle = '#18191b'; x.fillRect(0, 0, w, h);
   // eski silinmiş tebeşir lekeleri
   for (let i = 0; i < 46; i++) {
@@ -237,6 +247,12 @@ function drawBoard() {
   const v = x.createRadialGradient(w/2, h/2, Math.min(w, h) * .25, w/2, h/2, M * .78);
   v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.5)');
   x.fillStyle = v; x.fillRect(0, 0, w, h);
+  boardCanvas.toBlob(b => {
+    const old = board.dataset.url;
+    const url = URL.createObjectURL(b); board.dataset.url = url;
+    board.style.backgroundImage = `url(${url})`;
+    if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+  });
 }
 
 /* =========================================================
@@ -255,6 +271,7 @@ function sizeInk() {
   if (old) ictx.drawImage(old, 0, 0, w, h);
   ictx.setTransform(k, 0, 0, k, 0, 0);
   undoStack.length = 0;
+  if (old) markInk();
 }
 
 const undoStack = [];
@@ -274,21 +291,23 @@ function pushUndo(x0, y0, x1, y1) {
 function undo() {
   const u = undoStack.pop(); if (!u) return;
   ictx.save(); ictx.setTransform(1, 0, 0, 1, 0, 0); ictx.putImageData(u.data, u.X, u.Y); ictx.restore();
-  inkDirty = true; touch();
+  markInk(); touch();
 }
 function clearInk() {
   snapshotBefore(); pushUndo(0, 0, innerWidth, innerHeight);
   ictx.save(); ictx.setTransform(1, 0, 0, 1, 0, 0); ictx.clearRect(0, 0, ink.width, ink.height); ictx.restore();
-  inkDirty = true; touch();
+  markInk(); touch();
 }
 
 let stroke = null;
 function startStroke(p, e) {
-  try { ink.setPointerCapture(e.pointerId); } catch (_) {}
+  try { surface.setPointerCapture(e.pointerId); } catch (_) {}
+  showInkCanvas();
   snapshotBefore();
   const tool = S.tool;
   const cfg = tool === 'eraser' ? {size: S.eraser.size, color: '#000'} : S[tool];
   stroke = {tool, color: cfg.color, size: cfg.size, last: p, mid: p, x0: p.x, y0: p.y, x1: p.x, y1: p.y};
+  beginGesture('stroke', endStroke);
   if (tool === 'pen') {
     ictx.fillStyle = cfg.color; ictx.beginPath(); ictx.arc(p.x, p.y, cfg.size / 2, 0, Math.PI * 2); ictx.fill();
   } else if (tool === 'chalk') {
@@ -323,7 +342,41 @@ function endStroke() {
   }
   const pad = s.size + 6;
   pushUndo(s.x0 - pad, s.y0 - pad, s.x1 + pad, s.y1 + pad);
-  stroke = null; inkDirty = true; touch();
+  stroke = null; markInk(); touch();
+  if (gesture && gesture.kind === 'stroke') gesture = null;
+}
+
+/* ---------------------------------------------------------
+   Takılı kalan hareket koruması
+   Lively, fare bırakma (mouseup) olayını yalnızca masaüstü öndeyken
+   iletir. Çizerken başka bir pencere öne gelirse bırakma kaybolur ve
+   fare hareketleri (Lively bunları hep iletir) tahtaya çizmeye devam
+   ederdi. Burada: (1) yeni bir basışta eski hareket kapatılır,
+   (2) yardımcı program varsa farenin gerçekten basılı olup olmadığı
+   sorulur; bırakılmışsa hareket bitirilir.
+   --------------------------------------------------------- */
+let gesture = null, guardT = 0;
+function beginGesture(kind, finish) {
+  if (gesture) endGesture();
+  gesture = {kind, finish, started: performance.now()};
+  startMouseGuard();
+}
+function endGesture() {
+  const g = gesture; gesture = null;
+  if (g) g.finish();
+}
+function startMouseGuard() {
+  if (!helperOK || guardT) return;
+  const tick = async () => {
+    guardT = 0;
+    const g = gesture; if (!g) return;
+    try {
+      const j = await (await fetchT(HELPER + '/mouse', 1000)).json();
+      if (gesture === g && j.down === false && performance.now() - g.started > 250) { endGesture(); return; }
+    } catch (_) {}
+    if (gesture) guardT = setTimeout(tick, 300);
+  };
+  guardT = setTimeout(tick, 300);
 }
 
 // Tebeşir: tanecikli, kenarları pürüzlü çizgi
@@ -347,9 +400,10 @@ function chalkSegment(x0, y0, x1, y1, size, color) {
   for (let i = 1; i <= n; i++) chalkDab(x0 + dx * i / n, y0 + dy * i / n, size, color, 1);
 }
 
-ink.addEventListener('pointerdown', e => {
+surface.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   e.preventDefault();
+  if (gesture) endGesture();          // bırakması kaybolmuş eski hareketi kapat
   if (closeTransient()) return;
   if (!S.tool) { closeMenu(); return; }
   const p = {x: e.clientX, y: e.clientY};
@@ -357,15 +411,15 @@ ink.addEventListener('pointerdown', e => {
   else if (S.tool === 'note') addNote(p);
   else if (S.tool === 'emoji') addSticker(p);
 });
-ink.addEventListener('pointermove', e => {
+surface.addEventListener('pointermove', e => {
   if (S.tool === 'eraser') moveRing(e.clientX, e.clientY);
   if (!stroke) return;
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ev of (evs.length ? evs : [e])) extendStroke({x: ev.clientX, y: ev.clientY});
 });
-['pointerup','pointercancel'].forEach(t => ink.addEventListener(t, endStroke));
-ink.addEventListener('pointerleave', () => { ring.style.display = 'none'; });
-ink.addEventListener('pointerenter', e => { if (S.tool === 'eraser') moveRing(e.clientX, e.clientY); });
+['pointerup','pointercancel'].forEach(t => surface.addEventListener(t, endStroke));
+surface.addEventListener('pointerleave', () => { ring.style.display = 'none'; });
+surface.addEventListener('pointerenter', e => { if (S.tool === 'eraser') moveRing(e.clientX, e.clientY); });
 function moveRing(x, y) {
   ring.style.display = 'block';
   ring.style.width = ring.style.height = S.eraser.size + 'px';
@@ -397,7 +451,18 @@ function renderNote(n) {
     t.contentEditable = 'false'; el.classList.remove('editing');
     n.text = t.innerText.replace(/\n$/, ''); touch();
   });
-  t.addEventListener('keydown', ev => { if (ev.key === 'Escape') t.blur(); ev.stopPropagation(); });
+  // Lively'nin bilinen sorunu: tuşlar bazen iki kez gelir. Aynı tuş 25 ms içinde
+  // tekrar gelirse (insan bu kadar hızlı basamaz) ikincisini yok say.
+  let lastKey = {code: '', t: 0};
+  t.addEventListener('keydown', ev => {
+    const now = performance.now();
+    if (!ev.repeat && ev.code && ev.code === lastKey.code && now - lastKey.t < 25) {
+      ev.preventDefault(); ev.stopPropagation(); return;
+    }
+    lastKey = {code: ev.code, t: now};
+    if (ev.key === 'Escape') t.blur();
+    ev.stopPropagation();
+  });
   bindItem(el, n, 'note');
   return el;
 }
@@ -413,7 +478,9 @@ function applyNote(el, n) {
 function startEdit(el) {
   const t = el.querySelector('.note-text');
   el.classList.add('editing');
-  t.contentEditable = 'true';
+  // Yalnız düz metin: yapıştırılan biçimli metin/resim notu bozmasın
+  try { t.contentEditable = 'plaintext-only'; } catch (_) { t.contentEditable = 'true'; }
+  if (t.contentEditable !== 'plaintext-only') t.contentEditable = 'true';
   t.focus();
   const r = document.createRange(); r.selectNodeContents(t); r.collapse(false);
   const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
@@ -487,6 +554,7 @@ function bindItem(el, item, kind) {
     if (e.button !== 0) return;
     if (kind === 'note' && el.classList.contains('editing')) return;   // yazarken imleç serbest
     e.preventDefault();
+    if (gesture) endGesture();
     const hadCtx = !ctxEl.hidden; closeCtx();
     const ae = document.activeElement; if (ae && ae.isContentEditable) ae.blur();
     try { el.setPointerCapture(e.pointerId); } catch (_) {}
@@ -502,7 +570,10 @@ function bindItem(el, item, kind) {
       }
       if (moved) { el.style.left = (ox + dx) + 'px'; el.style.top = (oy + dy) + 'px'; }
     };
+    let done = false;
     const up = ev => {
+      if (done) return; done = true;
+      if (gesture && gesture.finish === guardFinish) gesture = null;
       clearTimeout(timer);
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
       el.classList.remove('holding', 'dragging');
@@ -514,6 +585,8 @@ function bindItem(el, item, kind) {
         startEdit(el);
       } else { touch(false); }
     };
+    const guardFinish = () => up({type: 'guard'});
+    beginGesture('item', guardFinish);
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   });
 }
@@ -675,14 +748,15 @@ function refreshFab() {
 function refreshUI() {
   toolsEl.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool));
   buildSub(); refreshFab();
-  ink.style.cursor = S.tool === 'eraser' ? 'none' : S.tool ? 'crosshair' : 'default';
+  surface.style.cursor = S.tool === 'eraser' ? 'none' : S.tool ? 'crosshair' : 'default';
   if (S.tool !== 'eraser') ring.style.display = 'none';
 }
 
+// Not: Ctrl+Z bilerek yok. Lively tuşları masaüstüne de iletir; masaüstünde
+// Ctrl+Z, Windows Gezgini'nin son dosya işlemini (taşıma/silme) geri alır.
 document.addEventListener('keydown', e => {
   if (document.activeElement && document.activeElement.isContentEditable) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
-  else if (e.key === 'Escape') { closeCtx(); closeMenu(); }
+  if (e.key === 'Escape') { closeCtx(); closeMenu(); }
 });
 
 /* =========================================================
@@ -705,12 +779,13 @@ const idb = (() => {
 })();
 
 let inkDirty = false, inkBlob = null, inkDataURL = null;
-let helperOK = false, editedSinceLoad = false, saveT = 0, snapT = 0, settingsT = 0;
+let helperOK = false, editedSinceLoad = false, saveT = 0, pushT = 0, snapT = 0, settingsT = 0;
 
 function touch(content = true) {
   S.updated = Date.now();
   if (content) editedSinceLoad = true;
-  clearTimeout(saveT); saveT = setTimeout(saveNow, 700);
+  clearTimeout(saveT); saveT = setTimeout(saveLocal, 700);       // tarayıcı deposu: hızlı
+  clearTimeout(pushT); pushT = setTimeout(pushHelper, 2500);     // disk yedeği: seyrek (büyük dosya)
   if (content) { clearTimeout(snapT); snapT = setTimeout(sendSnapshot, 2500); }
 }
 function saveSettings() { clearTimeout(settingsT); settingsT = setTimeout(() => touch(false), 400); }
@@ -724,23 +799,58 @@ function meta() {
   };
 }
 const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
-async function saveNow() {
-  try {
-    if (inkDirty || !inkBlob) {
+let encoding = null;
+async function encodeInk() {
+  // Aynı anda birden çok kayıt isteği tek kodlamayı paylaşır (eski görüntü yarışını önler)
+  while (inkDirty || !inkBlob) {
+    if (!encoding) {
       inkDirty = false;
-      inkBlob = await new Promise(res => ink.toBlob(res, 'image/png'));
-      inkDataURL = null;
+      encoding = new Promise(res => ink.toBlob(res, 'image/png'))
+        .then(b => { inkBlob = b || new Blob([], {type: 'image/png'}); inkDataURL = null; })
+        .finally(() => { encoding = null; });
     }
+    await encoding;
+  }
+}
+
+/* ---------- Çizim katmanı: tuval <-> resim geçişi ---------- */
+let inkViewT = 0, inkURL = null;
+function showInkCanvas() { ink.style.visibility = 'visible'; }
+function markInk() {
+  inkDirty = true; showInkCanvas();
+  clearTimeout(inkViewT); inkViewT = setTimeout(refreshInkView, 250);
+}
+async function refreshInkView() {
+  if (stroke) { inkViewT = setTimeout(refreshInkView, 250); return; }
+  await encodeInk();
+  if (stroke || inkDirty) { clearTimeout(inkViewT); inkViewT = setTimeout(refreshInkView, 250); return; }
+  const blob = inkBlob, url = URL.createObjectURL(blob);
+  inkImg.onload = () => {
+    if (!stroke && !inkDirty && inkBlob === blob) ink.style.visibility = 'hidden';
+    if (inkURL && inkURL !== url) URL.revokeObjectURL(inkURL);
+    inkURL = url;
+  };
+  inkImg.src = url;
+}
+async function saveLocal() {
+  try {
+    await encodeInk();
     const m = meta();
     try { await idb.set('state', {meta: m, ink: inkBlob}); }
     catch (_) { try { localStorage.setItem('chalkboard-meta', JSON.stringify(m)); } catch (__) {} }
-    if (helperOK) {
-      if (!inkDataURL) inkDataURL = await blobToDataURL(inkBlob);
-      fetch(HELPER + '/state', {method: 'POST', headers: {'Content-Type': 'text/plain'},
-                                body: JSON.stringify(Object.assign({}, m, {ink: inkDataURL}))}).catch(() => { helperOK = false; });
-    }
   } catch (err) { console.warn('Kayıt hatası', err); }
 }
+async function pushHelper() {
+  if (!helperOK || !helperSynced) return;   // ilk eşitleme bitmeden yedeğin üstüne yazma
+  try {
+    await encodeInk();
+    if (!inkDataURL) inkDataURL = await blobToDataURL(inkBlob);
+    const r = await fetch(HELPER + '/state', {method: 'POST', headers: {'Content-Type': 'text/plain'},
+                                              body: JSON.stringify(Object.assign({}, meta(), {ink: inkDataURL}))});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+  } catch (_) { helperOK = false; }
+}
+async function saveNow() { await saveLocal(); await pushHelper(); }
 async function fetchT(url, ms, opts) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
   try { return await fetch(url, Object.assign({signal: ac.signal, cache: 'no-store'}, opts || {})); }
@@ -787,7 +897,7 @@ function composite() {
   const k = dpr(), c = document.createElement('canvas');
   c.width = ink.width; c.height = ink.height;
   const x = c.getContext('2d');
-  x.drawImage(board, 0, 0, c.width, c.height);
+  x.drawImage(boardCanvas, 0, 0, c.width, c.height);
   x.drawImage(ink, 0, 0);
   x.setTransform(k, 0, 0, k, 0, 0);
   const items = [...S.notes.map(o => ({k: 'note', o})), ...S.stickers.map(o => ({k: 'st', o}))]
@@ -837,7 +947,7 @@ async function applyState(m, inkSrc) {
     try { const img = await loadImage(inkSrc); ictx.drawImage(img, 0, 0, ink.width, ink.height); } catch (_) {}
   }
   ictx.restore();
-  undoStack.length = 0; inkBlob = null;
+  undoStack.length = 0; inkBlob = null; markInk();
 }
 async function fetchRemote() {
   const r = await fetchT(HELPER + '/state', 2500);
@@ -847,44 +957,92 @@ async function fetchRemote() {
   return j && j.updated ? j : null;
 }
 function welcome() {
+  // Hoş geldin öğeleri kayıt sayılmaz: yedekten veri gelirse onların yerine geçer.
   const w = NOTE_SIZES.m;
-  S.notes.push({id: uid(), x: 300 / innerWidth, y: 150 / innerHeight, color: NOTE_COLORS[0], rot: -2.5, size: 'm', z: ++S.zTop,
+  S.notes.push({id: uid(), welcome: true, x: 300 / innerWidth, y: 150 / innerHeight, color: NOTE_COLORS[0], rot: -2.5, size: 'm', z: ++S.zTop,
     text: 'Merhaba! 👋\nSol üstteki butona dokun.\nBeni silmek için basılı tut.'});
-  S.stickers.push({id: uid(), x: (300 + w + 70) / innerWidth, y: 330 / innerHeight, e: '🚀', size: 'm', rot: 10, z: ++S.zTop});
+  S.stickers.push({id: uid(), welcome: true, x: (300 + w + 70) / innerWidth, y: 330 / innerHeight, e: '🚀', size: 'm', rot: 10, z: ++S.zTop});
   S.notes.forEach(renderNote); S.stickers.forEach(renderSticker);
-  touch();
 }
+
+/* ---------- Yükleme ve yedekle eşitleme ----------
+   loadedFrom: 'local' (tarayıcı deposu) | 'remote' (disk yedeği) | 'fresh' (boş tahta)
+   Yardımcı programla ilk temas yalnız bir kez karar verir; sonrasında tahta
+   her zaman kendi durumunu yedeğe yazar. */
+let loadedFrom = 'fresh', loadedUpdated = 0, helperSynced = false;
+
 async function load() {
   let local = null, remote = null;
   try { local = await idb.get('state'); } catch (_) {}
   if (!local) { try { const m = JSON.parse(localStorage.getItem('chalkboard-meta') || 'null'); if (m) local = {meta: m}; } catch (_) {} }
   try { remote = await fetchRemote(); } catch (_) {}
   const lu = local && local.meta ? local.meta.updated || 0 : 0, ru = remote ? remote.updated || 0 : 0;
-  if (remote && ru > lu) await applyState(remote, remote.ink);
-  else if (local && local.meta) await applyState(local.meta, local.ink ? URL.createObjectURL(local.ink) : null);
-  else welcome();
+  if (remote && ru >= lu) { await applyState(remote, remote.ink); loadedFrom = 'remote'; saveLocal(); }
+  else if (local && local.meta) { await applyState(local.meta, local.ink ? URL.createObjectURL(local.ink) : null); loadedFrom = 'local'; }
+  else { welcome(); loadedFrom = 'fresh'; }
+  loadedUpdated = S.updated;
   refreshUI();
-  if (helperOK && lu > ru) { inkDirty = true; saveNow(); sendSnapshot(); }
-  else if (helperOK) sendSnapshot();
+  if (helperOK) {
+    helperSynced = true;
+    if (loadedFrom === 'local' && lu > ru) { inkDirty = true; await pushHelper(); }
+    sendSnapshot();
+  }
 }
 
-// Yardımcı program sonradan açılırsa (örn. açılışta Lively daha önce başladıysa) bağlan
-setInterval(async () => {
-  if (helperOK) return;
+// Kullanıcı yardımcı program açılmadan önce boş tahtaya bir şey eklediyse:
+// yedeği temel al, yeni eklenenleri üstüne koy.
+async function mergeRemote(remote) {
+  const keep = document.createElement('canvas'); keep.width = ink.width; keep.height = ink.height;
+  keep.getContext('2d').drawImage(ink, 0, 0);
+  const notes = S.notes.filter(n => !n.welcome), stickers = S.stickers.filter(s => !s.welcome);
+  await applyState(remote, remote.ink);
+  ictx.save(); ictx.setTransform(1, 0, 0, 1, 0, 0); ictx.drawImage(keep, 0, 0); ictx.restore();
+  for (const n of notes) { n.z = ++S.zTop; S.notes = S.notes.filter(o => o.id !== n.id); S.notes.push(n);
+    const old = layer.querySelector(`[data-id="${n.id}"]`); if (old) old.remove(); renderNote(n); }
+  for (const st of stickers) { st.z = ++S.zTop; S.stickers = S.stickers.filter(o => o.id !== st.id); S.stickers.push(st);
+    const old = layer.querySelector(`[data-id="${st.id}"]`); if (old) old.remove(); renderSticker(st); }
+  S.updated = Date.now(); markInk();
+}
+
+// Yardımcı program sonradan açılırsa (açılışta Lively ondan önce başlayabilir) bağlan.
+// İlk 2 dakika 3 sn'de bir, sonra 15 sn'de bir dener.
+let connecting = false;
+async function connectHelper() {
+  if (helperOK || connecting) return;
+  connecting = true;
   try {
     const remote = await fetchRemote();
-    if (remote && remote.updated > S.updated && !editedSinceLoad) { await applyState(remote, remote.ink); refreshUI(); }
-    else { inkDirty = true; await saveNow(); }
+    if (!helperSynced) {
+      helperSynced = true;
+      if (remote) {
+        const remoteNewer = (remote.updated || 0) > loadedUpdated;
+        if (loadedFrom === 'fresh' || remoteNewer) {
+          if (editedSinceLoad) await mergeRemote(remote);
+          else { await applyState(remote, remote.ink); loadedFrom = 'remote'; loadedUpdated = S.updated; }
+          refreshUI();
+          await saveLocal();
+        }
+      }
+    }
+    // Tahtadaki güncel durum yedeğe yazılır (hoş geldin ekranı hariç)
+    if (editedSinceLoad || loadedFrom !== 'fresh') { inkDirty = true; await pushHelper(); }
     sendSnapshot();
-  } catch (_) {}
-}, 15000);
+  } catch (_) {
+    helperOK = false;
+  } finally { connecting = false; }
+}
+const bootTime = Date.now();
+function retryLoop() {
+  connectHelper();
+  setTimeout(retryLoop, Date.now() - bootTime < 120000 ? 3000 : 15000);
+}
 setInterval(async () => {   // bağlantı canlı mı?
   if (!helperOK) return;
   try { await fetchT(HELPER + '/ping', 2000); } catch (_) { helperOK = false; }
 }, 60000);
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(saveT); saveNow(); } });
-addEventListener('pagehide', () => { clearTimeout(saveT); saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(saveT); clearTimeout(pushT); saveNow(); } });
+addEventListener('pagehide', () => { clearTimeout(saveT); clearTimeout(pushT); saveNow(); });
 
 /* ---------- Ekran boyutu değişirse ---------- */
 let resizeT = 0;
@@ -899,7 +1057,9 @@ addEventListener('resize', () => {
 
 /* ---------- Başlat ---------- */
 drawBoard(); sizeInk(); refreshUI();
-(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(load);
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
+  .then(load).catch(err => console.warn('Yükleme hatası', err))
+  .then(() => setTimeout(retryLoop, 3000));
 })();
 </script>
 </body>

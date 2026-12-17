@@ -44,6 +44,23 @@ try {
     Write-Log "WinRT yüklenemedi, kilit ekranı devre dışı: $($_.Exception.Message)"
 }
 
+# ---------- Fare tuşunun gerçek durumu (takılı kalan çizgileri önlemek için) ----------
+$MouseReady = $false
+try {
+    Add-Type -Namespace Chalkboard -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
+[DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
+'@
+    $MouseReady = $true
+} catch { Write-Log "Fare durumu okunamıyor: $($_.Exception.Message)" }
+
+function Test-LeftButtonDown {
+    # GetAsyncKeyState fiziksel tuşu okur; tuşlar yer değiştirdiyse (solak ayarı) sağ tuşa bak
+    $vk = 0x01
+    if ([Chalkboard.Native]::GetSystemMetrics(23) -ne 0) { $vk = 0x02 }
+    return ([Chalkboard.Native]::GetAsyncKeyState($vk) -band 0x8000) -ne 0
+}
+
 function Wait-Op($op, [Type]$resultType) {
     $task = $script:AsTaskOp.MakeGenericMethod($resultType).Invoke($null, @($op))
     $null = $task.Wait(-1)
@@ -90,7 +107,7 @@ $script:PendingSnapshot = $null
 $script:PendingSince = [DateTime]::MinValue
 
 function Handle-Client([System.Net.Sockets.TcpClient]$client) {
-    $client.ReceiveTimeout = 15000; $client.SendTimeout = 15000
+    $client.ReceiveTimeout = 5000; $client.SendTimeout = 15000
     $stream = $client.GetStream()
     $buf = New-Object byte[] 65536
     $ms = New-Object IO.MemoryStream
@@ -132,6 +149,12 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
         '^OPTIONS ' { Send-Response $stream 204 'No Content' $null; break }
         '^GET /ping$' {
             Send-Response $stream 200 'OK' (Json ('{"ok":true,"lockscreen":' + $LockScreenReady.ToString().ToLower() + '}')); break
+        }
+        '^GET /mouse$' {
+            # Bilinmiyorsa "down" alanı gönderilmez; sayfa yalnız kesin "false" görünce çizgiyi bitirir
+            if ($MouseReady) { $d = (Test-LeftButtonDown).ToString().ToLower(); Send-Response $stream 200 'OK' (Json "{`"down`":$d}") }
+            else { Send-Response $stream 200 'OK' (Json '{}') }
+            break
         }
         '^GET /state$' {
             if (Test-Path $StateFile) { Send-Response $stream 200 'OK' ([IO.File]::ReadAllBytes($StateFile)) }
