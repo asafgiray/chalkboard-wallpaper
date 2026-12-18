@@ -3,6 +3,7 @@
 import {app} from './app.js';
 import {$, canvas, mulberry32} from './util.js';
 import {THEMES, HELPER} from './config.js';
+import {authHeaders} from './storage.js';
 
 let bg, gifEl, tiles = new Map(), gifURL = '', gifImg = null;
 
@@ -133,7 +134,7 @@ export async function refreshGif() {
   if (g.src.startsWith('lively:')) gifURL = g.src.slice(7).split('/').map(encodeURIComponent).join('/');
   else if (g.src.startsWith('helper:') && app.helper.ok) {
     try {
-      const r = await fetch(`${HELPER}/media/${g.src.slice(7)}`, {cache: 'no-store'});
+      const r = await fetch(`${HELPER}/media/${g.src.slice(7)}`, {cache: 'no-store', headers: authHeaders()});
       if (r.ok) gifURL = URL.createObjectURL(await r.blob());
     } catch (_) {}
   } else if (g.src === 'idb') {

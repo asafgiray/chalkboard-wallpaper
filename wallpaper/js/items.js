@@ -3,7 +3,7 @@
 // (yerleşim hesabı tetiklemez; sürükleme akıcı olur).
 // Her değişiklik geri alınabilir (history.js); sabitlenen öğe yanlışlıkla taşınmaz.
 import {app} from './app.js';
-import {$, h, uid, rand, canvas} from './util.js';
+import {$, h, uid, rand, canvas, shade} from './util.js';
 import {NOTE_SIZES, STICKER_SIZES, FOLDER_SIZES, NOTE_COLORS, FOLDER_COLORS, LONG_PRESS_MS, DRAG_SLOP_PX,
         LIMITS, FOLDER_PATHS, ICONS} from './config.js';
 import * as gesture from './gesture.js';
@@ -294,7 +294,7 @@ function renderSticker(st) {
 function folderSVG(color) {
   const p = FOLDER_PATHS;
   return `<svg viewBox="0 0 100 80" aria-hidden="true">
-    <path d="${p.back}" fill="${color}" style="filter:brightness(.82)"/>
+    <path d="${p.back}" fill="${shade(color)}"/>
     <path d="${p.paper}" fill="#fbfaf6"/>
     <path d="${p.front}" fill="${color}"/>
     <path d="${p.shine}" stroke="rgba(255,255,255,.35)" stroke-width="2" stroke-linecap="round" fill="none"/>
@@ -473,7 +473,7 @@ function tap(el, it, ev) {
 }
 
 async function openFolder(el, f) {
-  if (!app.helper.ok) { app.ui.toast(T('Klasörleri açmak için yardımcı program gerekli (helper/install.cmd).')); return; }
+  if (!app.helper.ok) { app.ui.toast(T('Klasörleri açmak için yardımcı program gerekli (Kurulum - Setup.cmd).')); return; }
   if (!f.fid) { app.ui.toast(T('Bu simge bir klasöre bağlı değil. Basılı tut → Klasörü değiştir.')); return; }
   el.querySelector('.body').animate([{transform: 'rotate(var(--r)) scale(1)'}, {transform: 'rotate(var(--r)) scale(.92)'}, {transform: 'rotate(var(--r)) scale(1)'}], {duration: 200});
   try {

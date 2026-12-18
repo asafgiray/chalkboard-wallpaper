@@ -470,10 +470,10 @@ export function refreshStatus() {
   const el = $('#helper-status'); if (!el) return;
   const H = app.helper;
   el.className = 'status ' + (H.ok && H.paired && H.version >= HELPER_MIN_VERSION ? 'ok' : 'off');
-  el.textContent = !H.paired ? T('Eşleşme hatası: helper/install.cmd dosyasını yeniden çalıştır.')
-    : H.ok ? (H.version < HELPER_MIN_VERSION ? T('Eski sürüm ({v}): helper/install.cmd dosyasını yeniden çalıştırarak güncelle.', {v: H.version})
-              : T('Bağlı (sürüm {v})', {v: H.version}) + (H.lockscreen ? ' · ' + T('kilit ekranı açık') : ''))
-    : T('Bağlı değil. Kalıcı kayıt, klasörler, yedek ve kilit ekranı için helper/install.cmd');
+  el.textContent = !H.paired ? T('Eşleşme hatası: Kurulum - Setup.cmd dosyasını yeniden çalıştır.')
+    : H.ok ? (H.version < HELPER_MIN_VERSION ? T('Eski sürüm ({v}): Kurulum - Setup.cmd dosyasını yeniden çalıştırarak güncelle.', {v: H.version})
+              : T('Bağlı (sürüm {v})', {v: H.version}) + (H.enc ? ' · ' + T('diskte şifreli') : '') + (H.lockscreen ? ' · ' + T('kilit ekranı açık') : ''))
+    : T('Bağlı değil. Kalıcı kayıt, klasörler, yedek ve kilit ekranı için Kurulum - Setup.cmd');
 }
 function setTheme(id) {
   const before = app.bg.theme().light;
@@ -494,9 +494,9 @@ app.remapPalette = (wasLight, isLight) => {
 /* ---------------- Klasör ve GIF seçme ---------------- */
 function needHelper(min = HELPER_MIN_VERSION) {
   const H = app.helper;
-  if (!H.paired) { toast(T('Yardımcı program eşleşmesi bozuk: helper/install.cmd dosyasını yeniden çalıştır.')); return false; }
-  if (!H.ok) { toast(T('Bu özellik için yardımcı program gerekli: helper/install.cmd')); return false; }
-  if (H.version < min) { toast(T('Yardımcı programı güncelle: helper/install.cmd dosyasını yeniden çalıştır.')); return false; }
+  if (!H.paired) { toast(T('Yardımcı program eşleşmesi bozuk: Kurulum - Setup.cmd dosyasını yeniden çalıştır.')); return false; }
+  if (!H.ok) { toast(T('Bu özellik için yardımcı program gerekli: Kurulum - Setup.cmd')); return false; }
+  if (H.version < min) { toast(T('Yardımcı programı güncelle: Kurulum - Setup.cmd dosyasını yeniden çalıştır.')); return false; }
   return true;
 }
 export async function pickFolder() {

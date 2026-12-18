@@ -29,8 +29,22 @@ const idbGet = k => idb.get(k).catch(() => null);
 
 /* ---------------- Yardımcı program istemcisi ---------------- */
 const H = app.helper;
-async function call(path, opts = {}, ms = 4000) {
-  const r = await fetchT(HELPER + path, ms, opts);
+// Oturum anahtarı: yardımcı (sürüm 5+) her açılışta yenisini üretir; yalnız eşleşmiş bu sayfaya verir.
+let token = '';
+export const authHeaders = () => token ? {'X-Chalkboard-Token': token} : {};
+async function pair() {
+  const r = await fetchT(HELPER + '/pair', 2500, {method: 'POST'});
+  if (r.status !== 200) { token = ''; return false; }
+  const j = await r.json();
+  token = typeof j.token === 'string' && /^[a-f0-9]{64}$/.test(j.token) ? j.token : '';
+  return !!token;
+}
+async function call(path, opts = {}, ms = 4000, retried = false) {
+  const r = await fetchT(HELPER + path, ms, {...opts, headers: {...(opts.headers || {}), ...authHeaders()}});
+  if (r.status === 401 && !retried) {
+    // Yardımcı yeniden başlamış: yeni anahtarı al, isteği bir kez tekrarla
+    if (await pair().catch(() => false)) return call(path, opts, ms, true);
+  }
   if (r.status === 403) {
     // Yardımcı başka bir sayfayla eşleşmiş (ör. duvar kâğıdı yeniden kuruldu): install.cmd eşleşmeyi sıfırlar
     let j = {}; try { j = await r.json(); } catch (_) {}
@@ -48,6 +62,8 @@ async function ping() {
   H.ok = true; H.paired = true;
   H.version = j.version | 0 || 2;
   H.lockscreen = !!j.lockscreen;
+  H.enc = j.enc === 'dpapi' || j.enc === 'test';
+  if (H.version >= 5 && !token) await pair().catch(() => false);
   if (typeof j.lang === 'string' && /^[a-z]{2,3}$/i.test(j.lang) && j.lang !== H.lang) {
     H.lang = j.lang; setSystemLang(j.lang); app.onSystemLang && app.onSystemLang();
   }
@@ -343,7 +359,7 @@ let warnedOld = false;
 function warnOldHelper() {
   if (warnedOld || !H.ok || !H.paired || H.version >= HELPER_MIN_VERSION) return;
   warnedOld = true;
-  app.ui && app.ui.toast(T('Yardımcı programı güncelle: helper/install.cmd dosyasını yeniden çalıştır.'), {ms: 9000});
+  app.ui && app.ui.toast(T('Yardımcı programı güncelle: Kurulum - Setup.cmd dosyasını yeniden çalıştır.'), {ms: 9000});
 }
 function afterConnect() {
   sendSnapshot();

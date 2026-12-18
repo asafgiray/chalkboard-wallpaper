@@ -110,3 +110,11 @@ function wrapNow(x, text, maxW) {
   });
   return out;
 }
+
+// Rengi koyulaştır (CSS filter: brightness(k) karşılığı). Satır içi stil gerektirmez (katı CSP).
+export function shade(hex, k = 0.82) {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex));
+  if (!m) return hex;
+  const n = parseInt(m[1], 16), c = v => Math.round(Math.min(255, v * k)).toString(16).padStart(2, '0');
+  return '#' + c(n >> 16) + c((n >> 8) & 255) + c(n & 255);
+}

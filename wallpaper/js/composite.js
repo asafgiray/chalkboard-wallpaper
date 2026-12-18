@@ -3,7 +3,7 @@
 // (iki ekranın içeriği birlikte) ana ekran boyutundaki tek bir resme sığdırılır: tek ekrana
 // inildiğinde ekranda görülen düzenin aynısı.
 import {app} from './app.js';
-import {canvas, wrapLines} from './util.js';
+import {canvas, wrapLines, shade} from './util.js';
 import {FOLDER_PATHS} from './config.js';
 
 const MAX_W = 3840, MAX_H = 2160;
@@ -127,7 +127,7 @@ function drawFolder(x, body, f, w, h) {
   x.save();
   x.translate(-w / 2 + icon.offsetLeft, -h / 2 + icon.offsetTop); x.scale(s, ih / 80);
   x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 10; x.shadowOffsetY = 4;
-  x.fillStyle = f.color; x.filter = 'brightness(.82)'; x.fill(paths.back); x.filter = 'none';
+  x.fillStyle = shade(f.color); x.fill(paths.back);
   x.shadowColor = 'transparent';
   x.fillStyle = '#fbfaf6'; x.fill(paths.paper);
   x.fillStyle = f.color; x.fill(paths.front);

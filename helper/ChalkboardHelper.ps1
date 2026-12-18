@@ -5,6 +5,7 @@
   * Tahtaları diske kaydeder (kalıcı kayıt) -> %LOCALAPPDATA%\ChalkboardWallpaper\data
   * İstenince tek dosyalık yedek ve PNG kaydeder; haftalık otomatik yedek alır -> Belgeler\Chalkboard
     (Saves boards; on request writes one-file backups and PNG exports; weekly auto backup -> Documents\Chalkboard)
+  * Tahtaları diskte Windows'un kullanıcıya özel şifrelemesiyle (DPAPI) saklar
   * Tahtanın güncel görüntüsünü Windows kilit ekranı resmi yapar
   * Senin seçtiğin klasörleri Dosya Gezgini'nde açar (yalnız Windows klasör seçme penceresinden
     senin seçtiklerin; sayfa rastgele bir yol ya da program açtıramaz)
@@ -25,7 +26,7 @@
   Kapatmak için: helper\uninstall.cmd
 #>
 $ErrorActionPreference = 'Stop'
-$HelperVersion = 4
+$HelperVersion = 5
 $Port      = 51777
 $Root      = Join-Path $env:LOCALAPPDATA 'ChalkboardWallpaper'
 $DataDir   = Join-Path $Root 'data'
@@ -144,7 +145,7 @@ function New-Id {
 function ConvertTo-JsonText($obj) { return (ConvertTo-Json -InputObject $obj -Compress -Depth 4) }
 function Read-JsonFile([string]$path) {
     if (-not (Test-Path $path)) { return @() }
-    try { return @(ConvertFrom-SafeJson ([IO.File]::ReadAllText($path, $Utf8)) | ForEach-Object { $_ }) } catch { return @() }
+    try { return @(ConvertFrom-SafeJson (Read-SecureText $path) | ForEach-Object { $_ }) } catch { return @() }
 }
 function Write-AtomicBytes([string]$path, [byte[]]$bytes) {
     $tmp = "$path.tmp"
@@ -156,7 +157,7 @@ function Get-Folders { return @(Read-JsonFile $FoldersFile) }
 function Save-Folders($list) {
     $json = ConvertTo-JsonText @($list | ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name; path = $_.path } })
     if (-not $json -or $json -eq 'null') { $json = '[]' }
-    Write-AtomicBytes $FoldersFile ($Utf8.GetBytes($json))
+    Write-Secure $FoldersFile ($Utf8.GetBytes($json))
 }
 
 # Windows'un kendi seçme pencereleri (testte ortam değişkeniyle yerine yol verilebilir)
@@ -207,6 +208,98 @@ function Get-ImageType([byte[]]$b) {
     return $null
 }
 
+# ---------- Diskte şifreleme (DPAPI) ----------
+# Tahta dosyaları Windows'un kullanıcıya özel anahtarıyla şifrelenir: başka bir Windows kullanıcısı,
+# diski başka bilgisayara takan biri ya da kopyalanan dosyalar okunamaz. (Belgeler'deki yedekler
+# bilerek şifresizdir: Windows yeniden kurulsa ya da başka bilgisayara geçilse de açılabilsin.)
+$EncMagic = [byte[]](0x43, 0x42, 0x45, 0x4E, 0x43, 0x31)          # "CBENC1"
+$EncEntropy = $Utf8.GetBytes('ChalkboardWallpaper/data/v5')
+$script:Enc = 'none'
+if ($env:CHALKBOARD_TEST_FAKE_DPAPI) { $script:Enc = 'test' }       # yalnız otomatik testler (DPAPI'nin olmadığı Linux)
+else {
+    try {
+        Add-Type -AssemblyName System.Security -ErrorAction Stop
+        $probe = [Security.Cryptography.ProtectedData]::Protect([byte[]](1, 2, 3), $EncEntropy, 'CurrentUser')
+        if (([Security.Cryptography.ProtectedData]::Unprotect($probe, $EncEntropy, 'CurrentUser')).Length -eq 3) { $script:Enc = 'dpapi' }
+    } catch { Write-Log "Şifreleme kullanılamıyor, dosyalar şifresiz saklanacak: $($_.Exception.Message)" }
+}
+function Join-Bytes([byte[]]$a, [byte[]]$b) {
+    $r = New-Object byte[] ($a.Length + $b.Length)
+    [Array]::Copy($a, 0, $r, 0, $a.Length); [Array]::Copy($b, 0, $r, $a.Length, $b.Length)
+    return ,$r
+}
+function Test-EncMagic([byte[]]$b) {
+    if ($null -eq $b -or $b.Length -lt 6) { return $false }
+    for ($i = 0; $i -lt 6; $i++) { if ($b[$i] -ne $EncMagic[$i]) { return $false } }
+    return $true
+}
+function Get-TestAes {
+    $a = [Security.Cryptography.Aes]::Create()
+    $a.Key = [Security.Cryptography.SHA256]::Create().ComputeHash($Utf8.GetBytes('chalkboard-test-only'))
+    return $a
+}
+function Protect-Bytes([byte[]]$plain) {
+    if ($script:Enc -eq 'dpapi') { return ,(Join-Bytes $EncMagic ([Security.Cryptography.ProtectedData]::Protect($plain, $EncEntropy, 'CurrentUser'))) }
+    if ($script:Enc -eq 'test') {
+        $a = Get-TestAes; $a.GenerateIV()
+        $c = $a.CreateEncryptor().TransformFinalBlock($plain, 0, $plain.Length)
+        return ,(Join-Bytes $EncMagic (Join-Bytes $a.IV $c))
+    }
+    return ,$plain
+}
+function Unprotect-Bytes([byte[]]$data) {
+    if (-not (Test-EncMagic $data)) { return ,$data }                       # eski, şifresiz dosya
+    $body = New-Object byte[] ($data.Length - 6); [Array]::Copy($data, 6, $body, 0, $body.Length)
+    if ($script:Enc -eq 'dpapi') { return ,([Security.Cryptography.ProtectedData]::Unprotect($body, $EncEntropy, 'CurrentUser')) }
+    if ($script:Enc -eq 'test') {
+        $a = Get-TestAes; $iv = New-Object byte[] 16; [Array]::Copy($body, 0, $iv, 0, 16); $a.IV = $iv
+        return ,($a.CreateDecryptor().TransformFinalBlock($body, 16, $body.Length - 16))
+    }
+    throw 'encrypted-but-no-key'
+}
+function Read-Secure([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    return ,(Unprotect-Bytes ([IO.File]::ReadAllBytes($path)))
+}
+function Read-SecureText([string]$path) {
+    $b = Read-Secure $path
+    if ($null -eq $b) { return $null }
+    return $Utf8.GetString($b)
+}
+function Write-Secure([string]$path, [byte[]]$bytes) { Write-AtomicBytes $path (Protect-Bytes $bytes) }
+# Eski sürümlerden kalan şifresiz tahta dosyalarını şifrele (açılışta bir kez)
+function Protect-ExistingFiles {
+    if ($script:Enc -eq 'none') { return }
+    $paths = @(Get-ChildItem $BoardsDir -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    foreach ($p in @($IndexFile, $StateFile, $InkFile, $FoldersFile)) { $paths += $p; $paths += "$p.bak" }
+    $files = @($paths | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-Item -LiteralPath $_ })
+    $n = 0
+    foreach ($f in $files) {
+        if ($f.Name -like '*.tmp') { continue }
+        $b = [IO.File]::ReadAllBytes($f.FullName)
+        if (Test-EncMagic $b) { continue }
+        if ($f.Name -like '*.bak') { Remove-Item $f.FullName -Force; continue }   # şifresiz eski kopya kalmasın
+        $tmp = "$($f.FullName).tmp"
+        [IO.File]::WriteAllBytes($tmp, (Protect-Bytes $b)); Move-Item $tmp $f.FullName -Force
+        $n++
+    }
+    if ($n) { Write-Log "$n dosya şifrelendi" }
+}
+
+# ---------- Oturum anahtarı ----------
+# Her açılışta yeni, tahmin edilemez bir anahtar. Yalnız eşleşmiş duvar kâğıdı /pair ile alır ve
+# her istekte X-Chalkboard-Token başlığında gönderir. Başlığı olmayan (ör. başka bir sitenin
+# <img>/<form> isteği ya da Origin göndermeyen eski tarayıcı) istekler veriye ulaşamaz.
+$tb = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($tb)
+$SessionToken = (($tb | ForEach-Object { $_.ToString('x2') }) -join '')
+function Test-Token([string]$given) {
+    if (-not $given -or $given.Length -ne $SessionToken.Length) { return $false }
+    $diff = 0
+    for ($i = 0; $i -lt $SessionToken.Length; $i++) { $diff = $diff -bor ([int][char]$given[$i] -bxor [int][char]$SessionToken[$i]) }
+    return ($diff -eq 0)
+}
+
 # ---------- Tahtalar, yedek, PNG ----------
 function Get-BoardFile([string]$id, [string]$ext) { return (Join-Path $BoardsDir "$id.$ext") }
 function Get-UniquePath([string]$dir, [string]$base, [string]$ext) {
@@ -223,7 +316,7 @@ function Get-SafeName([string]$name) {
 # Tek dosyalık yedek: dizin + her tahtanın verisi + mürekkebi (base64 PNG). Dönüş: dosya adı
 function New-Backup([string]$kind) {
     if (-not (Test-Path $IndexFile)) { return $null }
-    $indexText = [IO.File]::ReadAllText($IndexFile, $Utf8)
+    $indexText = Read-SecureText $IndexFile
     if (-not $indexText.TrimStart().StartsWith('{')) { return $null }
     $ix = ConvertFrom-SafeJson $indexText
     $docs = Get-DocsDir
@@ -240,10 +333,10 @@ function New-Backup([string]$kind) {
         if ($id -notmatch '^[a-z0-9]{8,32}$') { continue }
         $jf = Get-BoardFile $id 'json'
         if (-not (Test-Path $jf)) { continue }
-        $st = [IO.File]::ReadAllText($jf, $Utf8).Trim()
+        $st = (Read-SecureText $jf).Trim()
         if (-not $st.StartsWith('{')) { continue }
         $pf = Get-BoardFile $id 'png'
-        $ink = if (Test-Path $pf) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($pf)) } else { '' }
+        $ink = if (Test-Path $pf) { [Convert]::ToBase64String((Read-Secure $pf)) } else { '' }
         if (-not $first) { [void]$sb.Append(',') }
         $first = $false
         [void]$sb.Append('{"id":"' + $id + '","state":' + $st + ',"ink":"' + $ink + '"}')
@@ -286,7 +379,8 @@ function Optimize-Folders {
     $used = @{}
     foreach ($f in $files + @(Get-Item $StateFile -ErrorAction SilentlyContinue)) {
         if (-not $f) { continue }
-        foreach ($m in [regex]::Matches([IO.File]::ReadAllText($f.FullName, $Utf8), '"fid"\s*:\s*"([a-f0-9]{16})"')) { $used[$m.Groups[1].Value] = $true }
+        $txt = ''; try { $txt = Read-SecureText $f.FullName } catch {}
+        foreach ($m in [regex]::Matches([string]$txt, '"fid"\s*:\s*"([a-f0-9]{16})"')) { $used[$m.Groups[1].Value] = $true }
     }
     $list = @(Get-Folders)
     $keep = @($list | Where-Object { $used.ContainsKey($_.id) })
@@ -316,7 +410,7 @@ function Test-Access([string]$origin, [string]$secSite) {
 
 # ---------- HTTP ----------
 $script:Cors = ''
-$StatusText = @{200 = 'OK'; 204 = 'No Content'; 400 = 'Bad Request'; 403 = 'Forbidden'; 404 = 'Not Found'; 413 = 'Too Large'}
+$StatusText = @{200 = 'OK'; 204 = 'No Content'; 400 = 'Bad Request'; 401 = 'Unauthorized'; 403 = 'Forbidden'; 404 = 'Not Found'; 413 = 'Too Large'}
 function Send-Response($stream, [int]$code, [byte[]]$body, [string]$type = 'application/json; charset=utf-8') {
     if ($null -eq $body) { $body = [byte[]]@() }
     $head = "HTTP/1.1 $code $($StatusText[$code])`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`n" +
@@ -387,7 +481,7 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
     if ($access -eq 'deny') { Write-DenyLog "$origin $method $path"; Send-Response $stream 403 (Json '{"error":"origin"}'); return }
     if ($origin) {
         $script:Cors = "Access-Control-Allow-Origin: $origin`r`nVary: Origin`r`nAccess-Control-Allow-Methods: GET, POST`r`n" +
-                       "Access-Control-Allow-Headers: Content-Type`r`nAccess-Control-Allow-Private-Network: true`r`n"
+                       "Access-Control-Allow-Headers: Content-Type, X-Chalkboard-Token`r`nAccess-Control-Allow-Private-Network: true`r`n"
     }
     if ($access -eq 'pair') { Send-Response $stream 403 (Json '{"error":"pair"}'); return }
     if ($method -eq 'OPTIONS') { Send-Response $stream 204 $null; return }
@@ -399,6 +493,10 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
     $bm = [regex]::Match($path, '^/board/([a-z0-9]{8,32})(/ink|/delete)?$')
     if ($bm.Success) { $boardId = $bm.Groups[1].Value; $route = "$method /board/*" + $bm.Groups[2].Value }
     elseif ($path -like '/board/*') { Send-Response $stream 400 (Json '{"error":"id"}'); return }
+    # 3b) Oturum anahtarı: /ping, /pair ve /quit dışındaki her istekte zorunlu (gövde okunmadan önce)
+    if ($route -ne 'GET /ping' -and $route -ne 'POST /pair' -and $route -ne 'POST /quit') {
+        if (-not (Test-Token ([string]$hdr['x-chalkboard-token']))) { Send-Response $stream 401 (Json '{"error":"token"}'); return }
+    }
     $contentLength = 0
     if ($hdr['content-length']) { $contentLength = [int64]$hdr['content-length'] }
     if ($contentLength -lt 0 -or $contentLength -gt (Get-BodyLimit $route)) { Send-Response $stream 413 (Json '{"error":"size"}'); return }
@@ -417,24 +515,29 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
 
     switch ($route) {
         'GET /ping' {
-            Send-Response $stream 200 (Json ('{"ok":true,"version":' + $HelperVersion + ',"lockscreen":' + $LockScreenReady.ToString().ToLower() + ',"lang":"' + $UiLang + '"}'))
+            Send-Response $stream 200 (Json ('{"ok":true,"version":' + $HelperVersion + ',"lockscreen":' + $LockScreenReady.ToString().ToLower() + ',"lang":"' + $UiLang + '","enc":"' + $script:Enc + '"}'))
+        }
+        'POST /pair' {
+            # Anahtar yalnız eşleşmiş duvar kâğıdına verilir (Origin zorunlu; yerel araçlar ve yabancı siteler alamaz)
+            if ($access -ne 'ok') { Send-Response $stream 403 (Json '{"error":"origin"}'); break }
+            Send-Response $stream 200 (Json ('{"token":"' + $SessionToken + '"}'))
         }
         'GET /state' {
-            if (Test-Path $StateFile) { Send-Response $stream 200 ([IO.File]::ReadAllBytes($StateFile)) }
+            if (Test-Path $StateFile) { Send-Response $stream 200 (Read-Secure $StateFile) }
             else { Send-Response $stream 404 (Json '{}') }
         }
         'POST /state' {
             if ($body.Length -lt 2 -or $body[0] -ne 0x7B) { Send-Response $stream 400 (Json '{"ok":false}'); break }   # '{' ile başlamalı
-            Write-AtomicBytes $StateFile $body
+            Write-Secure $StateFile $body
             Send-Response $stream 200 (Json '{"ok":true}')
         }
         'GET /ink' {
-            if (Test-Path $InkFile) { Send-Response $stream 200 ([IO.File]::ReadAllBytes($InkFile)) 'image/png' }
+            if (Test-Path $InkFile) { Send-Response $stream 200 (Read-Secure $InkFile) 'image/png' }
             else { Send-Response $stream 404 (Json '{}') }
         }
         'POST /ink' {
             if ((Get-ImageType $body) -ne 'png') { Send-Response $stream 400 (Json '{"ok":false}'); break }
-            Write-AtomicBytes $InkFile $body
+            Write-Secure $InkFile $body
             Send-Response $stream 200 (Json '{"ok":true}')
         }
         'POST /snapshot' {
@@ -446,30 +549,30 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
             } else { Send-Response $stream 400 (Json '{"ok":false}') }
         }
         'GET /index' {
-            if (Test-Path $IndexFile) { Send-Response $stream 200 ([IO.File]::ReadAllBytes($IndexFile)) }
+            if (Test-Path $IndexFile) { Send-Response $stream 200 (Read-Secure $IndexFile) }
             else { Send-Response $stream 404 (Json '{}') }
         }
         'POST /index' {
             if ($body.Length -lt 2 -or $body[0] -ne 0x7B) { Send-Response $stream 400 (Json '{"ok":false}'); break }
-            Write-AtomicBytes $IndexFile $body
+            Write-Secure $IndexFile $body
             Send-Response $stream 200 (Json '{"ok":true}')
         }
         'GET /board/*' {
             $f = Get-BoardFile $boardId 'json'
-            if (Test-Path $f) { Send-Response $stream 200 ([IO.File]::ReadAllBytes($f)) } else { Send-Response $stream 404 (Json '{}') }
+            if (Test-Path $f) { Send-Response $stream 200 (Read-Secure $f) } else { Send-Response $stream 404 (Json '{}') }
         }
         'POST /board/*' {
             if ($body.Length -lt 2 -or $body[0] -ne 0x7B) { Send-Response $stream 400 (Json '{"ok":false}'); break }
-            Write-AtomicBytes (Get-BoardFile $boardId 'json') $body
+            Write-Secure (Get-BoardFile $boardId 'json') $body
             Send-Response $stream 200 (Json '{"ok":true}')
         }
         'GET /board/*/ink' {
             $f = Get-BoardFile $boardId 'png'
-            if (Test-Path $f) { Send-Response $stream 200 ([IO.File]::ReadAllBytes($f)) 'image/png' } else { Send-Response $stream 404 (Json '{}') }
+            if (Test-Path $f) { Send-Response $stream 200 (Read-Secure $f) 'image/png' } else { Send-Response $stream 404 (Json '{}') }
         }
         'POST /board/*/ink' {
             if ((Get-ImageType $body) -ne 'png') { Send-Response $stream 400 (Json '{"ok":false}'); break }
-            Write-AtomicBytes (Get-BoardFile $boardId 'png') $body
+            Write-Secure (Get-BoardFile $boardId 'png') $body
             Send-Response $stream 200 (Json '{"ok":true}')
         }
         'POST /board/*/delete' {
@@ -605,7 +708,8 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
 
 $listener = New-Object System.Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $Port)
 try { $listener.Start() } catch { Write-Log "Port $Port açılamadı: $($_.Exception.Message)"; exit 1 }
-Write-Log "Başladı (sürüm $HelperVersion, port $Port, kilit ekranı: $LockScreenReady, dil: $UiLang)"
+Write-Log "Başladı (sürüm $HelperVersion, port $Port, kilit ekranı: $LockScreenReady, dil: $UiLang, şifreleme: $($script:Enc))"
+try { Protect-ExistingFiles } catch { Write-Log "Şifreleme hatası: $($_.Exception.Message)" }
 try { Optimize-Folders } catch { Write-Log "Klasör temizliği: $($_.Exception.Message)" }
 
 while (-not $script:Quit) {

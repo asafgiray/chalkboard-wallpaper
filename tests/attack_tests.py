@@ -64,11 +64,19 @@ def raw(data, timeout=6, read=True):
             if len(buf) > 2_000_000: break
         return buf.decode("latin1")
     finally: s.close()
-def req(method, path, origin=None, body=b"", host="127.0.0.1:51777", extra=""):
-    h = f"{method} {path} HTTP/1.1\r\nHost: {host}\r\n" + (f"Origin: {origin}\r\n" if origin else "") + extra + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+TOKEN = ""
+def req(method, path, origin=None, body=b"", host="127.0.0.1:51777", extra="", token=None):
+    """token=None: köken eşleşmiş sayfaysa geçerli oturum anahtarını ekle; "" = anahtarsız."""
+    if token is None: token = TOKEN if origin == PAGE_ORIGIN else ""
+    h = (f"{method} {path} HTTP/1.1\r\nHost: {host}\r\n" + (f"Origin: {origin}\r\n" if origin else "") +
+         (f"X-Chalkboard-Token: {token}\r\n" if token else "") + extra + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n")
     return raw(h.encode("latin1") + body)
 status = lambda r: int(r.split(" ")[1]) if r.startswith("HTTP/") else 0
 
+def pair_token(origin):
+    r = req("POST", "/pair", origin=origin, token="")
+    try: return json.loads(r.split("\r\n\r\n", 1)[1]).get("token", "")
+    except Exception: return ""
 def png_bytes(w, h, payload=b""):
     """Geçerli başlıklı PNG; IHDR'de istenen boyut (sıkıştırma bombası için)."""
     def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
@@ -96,7 +104,23 @@ async def main():
             start_helper()
             # sayfanın kökeniyle eşleştir (gerçek duvar kâğıdı gibi)
             req("GET", "/ping", origin=PAGE_ORIGIN)
+            global TOKEN
+            TOKEN = pair_token(PAGE_ORIGIN)
             data = D / "appdata" / "ChalkboardWallpaper" / "data"
+
+            # ---------- H0. Oturum anahtarı ----------
+            routes = [("GET", "/index"), ("GET", "/board/abcdef1234567890"), ("GET", "/backup/list"), ("POST", "/backup/create"),
+                      ("POST", "/folders/open"), ("GET", "/media/0123456789abcdef.gif"), ("POST", "/export/png"), ("POST", "/snapshot")]
+            no_tok = [status(req(m, p_, origin=PAGE_ORIGIN, token="", body=b"{}" if m == "POST" else b"")) for m, p_ in routes]
+            bad_tok = [status(req(m, p_, origin=PAGE_ORIGIN, token=t, body=b"{}" if m == "POST" else b""))
+                       for (m, p_), t in zip(routes, ["0" * 64, TOKEN[:-1] + ("0" if TOKEN[-1] != "0" else "1"), TOKEN[:32], TOKEN + "00", "x", TOKEN.upper(), " " + TOKEN[1:], "%s" % ("a" * 64)])]
+            good = status(req("GET", "/index", origin=PAGE_ORIGIN))
+            ok("H0a anahtarsız ya da yanlış anahtarlı istek (eşleşmiş kökenden bile) her veri ucunda 401", no_tok == [401] * 8 and bad_tok == [401] * 8 and good in (200, 404), (no_tok, bad_tok, good))
+            ev = req("POST", "/pair", origin="https://evil.com"); lo = req("POST", "/pair"); fs = req("POST", "/pair", extra="Sec-Fetch-Site: cross-site\r\n")
+            ok("H0b anahtarı yalnız eşleşmiş sayfa alabiliyor (yabancı site, kökensiz yerel araç, gizli tarayıcı isteği alamıyor)",
+               status(ev) == 403 and status(lo) == 403 and status(fs) == 403 and TOKEN not in ev + lo + fs and len(TOKEN) == 64, (status(ev), status(lo), status(fs)))
+            pre = req("OPTIONS", "/index", origin=PAGE_ORIGIN, extra="Access-Control-Request-Headers: x-chalkboard-token\r\n")
+            ok("H0c tarayıcı ön denetimi (CORS) anahtar başlığına yalnız eşleşmiş sayfa için izin veriyor", status(pre) == 204 and "X-Chalkboard-Token" in pre, pre.split("\r\n")[0])
 
             # ---------- H1. DNS rebinding ve Host ----------
             r = [status(req("GET", "/index", origin=PAGE_ORIGIN, host=h)) for h in ("evil.com:51777", "127.0.0.1:51777.evil.com", "localhost.evil.com:51777", "127.0.0.1")]
@@ -130,16 +154,16 @@ async def main():
             ok("H4 bozuk istek satırı, negatif/dev/harfli uzunluk, chunked kaçakçılığı, %00 ve %2e%2e, 40 KB yol, 3000 başlık: yardımcı ayakta, veri bozulmadı", alive() and idx_ok)
 
             # ---------- H5. Gövde sınırları ----------
-            big = status(raw(b"POST /index HTTP/1.1\r\nHost: 127.0.0.1:51777\r\nContent-Length: 50000000\r\n\r\n" + b"{" * 10, timeout=4))
-            small_route = status(req("POST", "/folders/open", body=b"{" + b" " * 9000 + b"}"))
+            big = status(raw(b"POST /index HTTP/1.1\r\nHost: 127.0.0.1:51777\r\nOrigin: " + PAGE_ORIGIN.encode() + b"\r\nX-Chalkboard-Token: " + TOKEN.encode() + b"\r\nContent-Length: 50000000\r\n\r\n" + b"{" * 10, timeout=4))
+            small_route = status(req("POST", "/folders/open", origin=PAGE_ORIGIN, body=b"{" + b" " * 9000 + b"}"))
             ok("H5 gövde sınırları: dizin 1 MB, küçük uçlar 8 KB (aşan 413)", big == 413 and small_route == 413, (big, small_route))
 
             # ---------- H6. JSON bombası (derin iç içe) ----------
             bombs = [b"[" * 7000 + b"]" * 7000, b'{"a":' * 1800 + b"1" + b"}" * 1800]
             for bmb in bombs:
-                try: req("POST", "/backup/config", body=bmb[:8000])
+                try: req("POST", "/backup/config", origin=PAGE_ORIGIN, body=bmb[:8000])
                 except Exception: pass
-                try: req("POST", "/folders/open", body=bmb[:8000])
+                try: req("POST", "/folders/open", origin=PAGE_ORIGIN, body=bmb[:8000])
                 except Exception: pass
             a1 = alive(4)
             # sayfa gibi davranıp diske derin iç içe bir dizin yaz; otomatik/elle yedek onu okurken çökmemeli

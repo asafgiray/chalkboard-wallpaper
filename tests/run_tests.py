@@ -19,6 +19,7 @@ PWSH = os.environ.get("PWSH") or shutil.which("pwsh")
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="chalkboard-test-"))
 URL = "http://localhost:8080/index.html"
 results = []
+CSP_VIOLATIONS = []
 
 def ok(name, cond, info=""):
     results.append((name, bool(cond)))
@@ -56,12 +57,20 @@ def helper_log(name):
 def helper_file(name, rel):
     return helper_dir(name) / "appdata" / "ChalkboardWallpaper" / "data" / rel
 def docs_dir(name): return helper_dir(name) / "Belgeler" / "Chalkboard"
-def hreq(path, data=None, origin=None, method=None):
+PAGE = "http://localhost:8080"
+def htoken(origin=PAGE):
+    st, body = hreq("/pair", b"", origin=origin, token="")
+    return json.loads(body).get("token", "") if st == 200 else ""
+def hreq(path, data=None, origin=None, method=None, token=None):
+    """Yardımcıya doğrudan istek. token=None: eşleşmiş sayfa gibi anahtarı /pair ile alıp gönder."""
     r = urllib.request.Request("http://127.0.0.1:51777" + path, data=data, method=method or ("POST" if data is not None else "GET"))
     if origin: r.add_header("Origin", origin)
+    if token is None and origin and path not in ("/ping", "/pair"): token = htoken(origin)
+    if token: r.add_header("X-Chalkboard-Token", token)
     try:
         with urllib.request.urlopen(r, timeout=20) as f: return f.status, f.read()
     except urllib.error.HTTPError as e: return e.code, e.read()
+    except Exception: return 0, b""
 
 # ---------------- Sayfa yardımcıları ----------------
 INK_ALPHA = """([x0,y0,x1,y1])=>{const c=document.getElementById('ink'),R=c.width/__chalkboard.S.world.w;
@@ -109,6 +118,9 @@ async def main():
                 pg.on("pageerror", lambda e: pg.errors.append(str(e)))
                 pg.on("dialog", lambda d: (pg.errors.append("DIALOG " + d.message), asyncio.ensure_future(d.dismiss())))
                 pg.on("request", lambda r: pg.requests.append(r.url))
+                # katı CSP: tüm test boyunca her ihlali (ör. satır içi stil) topla
+                await c.add_init_script("document.addEventListener('securitypolicyviolation',e=>console.error('CSPV '+e.violatedDirective+' '+(e.sample||e.blockedURI)))")
+                pg.on("console", lambda m: m.text.startswith("CSPV ") and CSP_VIOLATIONS.append(m.text))
                 await pg.goto(URL); await wait_ready(pg)
                 await pg.wait_for_timeout(600)
                 return c, pg
@@ -299,7 +311,7 @@ async def main():
                 start_helper("h1")
                 c, pg = await newpage(); await pg.wait_for_timeout(1500)
                 hv = await pg.evaluate("[__chalkboard.helper.ok, __chalkboard.helper.version]")
-                ok("10.1 sayfa yardımcıya bağlandı (sürüm 4) ve eşleşti", hv == [True, 4] and "eşleşildi" in helper_log("h1"), hv)
+                ok("10.1 sayfa yardımcıya bağlandı (sürüm 5) ve eşleşti", hv == [True, 5] and "eşleşildi" in helper_log("h1"), hv)
                 await pick(pg, "settings"); await pg.click("#sub .add-folder")      # Klasör ekle
                 await pg.wait_for_timeout(800)
                 fl = await pg.locator(".folder").count()
@@ -321,7 +333,7 @@ async def main():
                 g = await pg.evaluate("[__chalkboard.S.settings.gif.src.slice(0,7), getComputedStyle(document.getElementById('gif')).backgroundImage.slice(0,9)]")
                 ok("10.6 GIF yardımcının seçicisiyle eklendi", g == ["helper:", 'url("blob'], g)
                 st = await pg.locator("#helper-status").inner_text()
-                ok("10.7 ayarlarda yardımcı durumu görünüyor", st.startswith("Bağlı (sürüm 4)"), st)
+                ok("10.7 ayarlarda yardımcı durumu görünüyor", st.startswith("Bağlı (sürüm 5)"), st)
                 await close_menu(pg)
                 await pick(pg, "pen"); await close_menu(pg)
                 await drag(pg, [(300 + i * 10, 820) for i in range(40)])
@@ -346,7 +358,7 @@ async def main():
                 ok("10.11a silinen klasör 'Geri al' ile geri geldi ve hâlâ açılıyor", back == 1 and helper_log("h1").count("TEST açılacaktı") >= 2, back)
                 await long_press(pg, fx, fy); await pg.click("#ctx .txt.del"); await pg.wait_for_timeout(4500)
                 await c.close(); stop_helper(); start_helper("h1", fresh_pin=False)
-                reg = json.loads(urllib.request.urlopen("http://127.0.0.1:51777/folders").read())
+                reg = json.loads(hreq("/folders", origin=PAGE)[1])
                 ok("10.11b hiçbir tahtada kullanılmayan klasör kaydı yardımcı açılışta temizleniyor", reg == [], reg)
                 # başka bir sayfa (eşleşmemiş) bağlanamaz ve uyarı görür
                 pin = helper_file("h1", "origin.txt"); pin.write_text("https://baska.localhost", encoding="utf-8")
@@ -354,7 +366,7 @@ async def main():
                 paired = await pg.evaluate("__chalkboard.helper.paired")
                 await pick(pg, "settings"); await pg.click("#sub .adv-toggle")
                 stxt = await pg.locator("#helper-status").inner_text()
-                ok("10.12 eşleşmemiş sayfa reddediliyor ve ayarlarda 'install.cmd' uyarısı çıkıyor", paired is False and "install.cmd" in stxt, stxt)
+                ok("10.12 eşleşmemiş sayfa reddediliyor ve ayarlarda 'install.cmd' uyarısı çıkıyor", paired is False and "Setup.cmd" in stxt, stxt)
                 await c.close(); stop_helper()
 
             # ============ 11. Çift ekran (madde 3) ============
@@ -433,7 +445,7 @@ async def main():
                 ok("13.3 sınırlar: en fazla 600 öğe, geçersiz öğe/ok atıldı, dünya boyutu sınırlı", info["n"] <= 600 and "evil" not in info["types"] and info["arrows"] == 0 and info["w"] <= 20000 and info["R"] <= 4, info)
                 await c.close(); stop_helper()
             csp = (WALL / "index.html").read_text(encoding="utf-8")
-            ok("13.4 sayfada sıkı içerik güvenlik politikası (CSP) var", "default-src 'none'" in csp and "script-src 'self'" in csp and "unsafe-eval" not in csp)
+            ok("13.4 sayfada sıkı içerik güvenlik politikası (CSP) var; stil tarafında da 'unsafe-inline' yok", "default-src 'none'" in csp and "script-src 'self'" in csp and "style-src 'self';" in csp and "unsafe-" not in csp)
 
             # ============ 13b. Eski sürüm (v1/v2) yedeğinden taşıma ============
             if PWSH:
@@ -732,7 +744,7 @@ async def main():
                 ok("22.9 boş profilde (Lively önbelleği kapalı) tüm tahtalar yardımcıdan geliyor", fresh[0] == ["Ev", "Tahta 1"], fresh)
                 await c.close()
                 # otomatik yedek kapalıysa alınmıyor
-                st, _ = hreq("/backup/config", b'{"auto":false}')        # yerel araç gibi (Origin yok)
+                st, _ = hreq("/backup/config", b'{"auto":false}', origin=PAGE)
                 stop_helper()
                 for p in docs_dir("h4").glob("Chalkboard-auto-*"): p.unlink()
                 start_helper("h4", fresh_pin=False, extra_env={"CHALKBOARD_TEST_AUTO_FIRST_SEC": "1", "CHALKBOARD_TEST_AUTO_DAYS": "0.00002"})
@@ -742,7 +754,7 @@ async def main():
 
                 # ============ 23. Güvenlik (v4) ============
                 d5 = start_helper("h5")
-                O = None                      # yerel araç gibi (Origin başlığı yok); sayfa eşleşmesini bozmaz
+                O = PAGE                      # eşleşmiş duvar kâğıdı gibi (anahtarla)
                 r1 = [hreq(p_, origin="https://evil.example")[0] for p_ in ("/index", "/board/abcdef1234567890", "/backup/list")]
                 r2 = hreq("/backup/create", b"{}", origin="https://evil.example")[0]
                 ok("23.1 başka bir site tahtaları okuyamıyor, yedek alamıyor", r1 == [403, 403, 403] and r2 == 403, (r1, r2))
@@ -794,7 +806,7 @@ async def main():
                 c, pg = await newpage(); await pg.wait_for_timeout(1800)
                 seen = await pg.evaluate("[__chalkboard.S.items.map(i=>i.title).join(','), __chalkboard.S.theme, __chalkboard.helper.version]")
                 warn = await pg.locator("#toast").inner_text()
-                ok("24.1 yeni duvar kâğıdı + eski yardımcı: eski tahta görünüyor, güncelleme uyarısı çıkıyor", seen == ["Sürüm 3", "cork", 3] and "install.cmd" in warn, (seen, warn))
+                ok("24.1 yeni duvar kâğıdı + eski yardımcı: eski tahta görünüyor, güncelleme uyarısı çıkıyor", seen == ["Sürüm 3", "cork", 3] and "Setup.cmd" in warn, (seen, warn))
                 stop_helper(); start_helper("h6", fresh_pin=True)          # install.cmd: yeni yardımcı + eşleşme sıfırlanır
                 await pg.wait_for_timeout(9000)
                 ix = json.loads(helper_file("h6", "index.json").read_text(encoding="utf-8")) if helper_file("h6", "index.json").exists() else {}
@@ -806,6 +818,55 @@ async def main():
                 a = await pg.evaluate(INK_ALPHA, [200, 594, 900, 606])
                 ok("24.3 boş profilde taşınmış tahta notu, teması, ayarları ve çizimiyle geliyor", got == ["Sürüm 3", "cork", "#ff5563"] and a > 100000, (got, a))
                 await c.close(); stop_helper()
+
+            # ============ 25. Diskte şifreleme + oturum anahtarı ============
+            if PWSH:
+                FAKE = {"CHALKBOARD_TEST_FAKE_DPAPI": "1"}
+                dd = helper_file("h7", ""); (dd / "boards").mkdir(parents=True, exist_ok=True)
+                bid = "0123456789abcdef"
+                # 4.0.1'den kalma şifresiz veri
+                (dd / "index.json").write_text(json.dumps({"v": 4, "updated": 1766000000000, "active": bid, "boards": [{"id": bid, "name": "Eski", "updated": 1766000000000}], "settings": {}}), encoding="utf-8")
+                (dd / "index.json.bak").write_text('{"v":4,"note":"Eski düz kopya"}', encoding="utf-8")
+                (dd / "boards" / f"{bid}.json").write_text(json.dumps({"v": 4, "id": bid, "name": "Eski", "updated": 1766000000000, "zTop": 2, "world": {"w": 1600, "h": 900, "R": 1},
+                    "theme": "slate", "items": [{"id": "plainnote01", "type": "note", "x": 700, "y": 300, "title": "Düz metin not", "text": "Gizli içerik 7731", "color": "#fff27a"}], "arrows": []}), encoding="utf-8")
+                png = io.BytesIO(); im = Image.new("RGBA", (1600, 900), (0, 0, 0, 0)); ImageDraw.Draw(im).line((200, 700, 900, 700), fill=(245, 242, 234, 255), width=12); im.save(png, "PNG")
+                (dd / "boards" / f"{bid}.png").write_bytes(png.getvalue())
+                start_helper("h7", extra_env=FAKE)
+                disk = {p_.name: p_.read_bytes() for p_ in list((dd / "boards").glob("*")) + [dd / "index.json"]}
+                ok("25.1 eski şifresiz dosyalar açılışta şifreleniyor; düz .bak kopyası kalmıyor",
+                   all(v[:6] == b"CBENC1" for v in disk.values()) and not any(b"7731" in v or b"IHDR" in v for v in disk.values()) and not (dd / "index.json.bak").exists(), {k: v[:6] for k, v in disk.items()})
+                pj = json.loads(urllib.request.urlopen("http://127.0.0.1:51777/ping", timeout=3).read())
+                c, pg = await newpage(); await pg.wait_for_timeout(1500)
+                got = await pg.evaluate("[__chalkboard.S.items.map(i=>i.title+'|'+i.text).join(','), __chalkboard.helper.enc]")
+                a = await pg.evaluate(INK_ALPHA, [200, 694, 900, 706])
+                await pick(pg, "settings"); await pg.click("#sub .adv-toggle"); stxt = await pg.locator("#helper-status").inner_text(); await close_menu(pg)
+                ok("25.2 şifreli tahta duvar kâğıdında notu ve çizimiyle açılıyor; ayarlarda 'diskte şifreli' yazıyor", pj.get("enc") == "test" and got == ["Düz metin not|Gizli içerik 7731", True] and a > 100000 and "şifreli" in stxt, (pj, got, a, stxt))
+                await pick(pg, "note"); await close_menu(pg); await pg.mouse.click(1100, 500); await pg.keyboard.type("Yeni not 5172"); await pg.mouse.click(1500, 880)
+                await pg.wait_for_timeout(3500)
+                bj = (dd / "boards" / f"{bid}.json").read_bytes()
+                ok("25.3 yeni not diske şifreli yazılıyor (dosyada düz metin yok)", bj[:6] == b"CBENC1" and b"5172" not in bj and "Yeni not 5172" in hreq(f"/board/{bid}", origin=PAGE)[1].decode("utf-8"))
+                # yardımcı yeniden başladı: yeni oturum anahtarı; sayfa kendiliğinden yeniden alıp kaydetmeye devam etmeli
+                stop_helper(); start_helper("h7", fresh_pin=False, extra_env=FAKE)
+                await pg.wait_for_timeout(3000)
+                await pg.mouse.click(1200, 300); await pg.keyboard.type("Yeniden başladıktan sonra 9071"); await pg.mouse.click(1500, 880)
+                await pg.wait_for_timeout(4000)
+                txt = hreq(f"/board/{bid}", origin=PAGE)[1].decode("utf-8")
+                ok("25.4 yardımcı yeniden başlayınca (yeni anahtar) sayfa kendiliğinden yeniden eşleşip kaydediyor", "9071" in txt and not pg.errors, pg.errors[:2])
+                st, body = hreq("/backup/create", b"{}", origin=PAGE)
+                bk = sorted(docs_dir("h7").glob("*.chalkboard"))
+                bkt = bk[-1].read_text(encoding="utf-8") if bk else ""
+                ok("25.5 Belgeler'deki yedek bilerek şifresiz (başka bilgisayarda/yeniden kurulumda açılabilsin)", st == 200 and "5172" in bkt and bkt.lstrip().startswith("{"), st)
+                await c.close()
+                c, pg = await newpage(); await pg.wait_for_timeout(1800)
+                got = await pg.evaluate("__chalkboard.S.items.map(i=>i.title).sort().join(',')")
+                ok("25.6 boş profilde (Lively önbelleği silinmiş) şifreli kopyadan her şey geri geliyor", "Yeni not 5172" in got and "Düz metin not" in got, got)
+                await c.close(); stop_helper()
+                # şifreleme yoksa (ör. DPAPI kullanılamıyor) şifreli dosya okunamaz ama yardımcı çökmez, düz dosyalarla çalışır
+                start_helper("h7", fresh_pin=False)
+                st = hreq(f"/board/{bid}", origin=PAGE)[0]
+                ok("25.7 anahtar yoksa şifreli dosya sızmıyor, yardımcı ayakta kalıyor", st != 200 and urllib.request.urlopen("http://127.0.0.1:51777/ping", timeout=3).status == 200, st)
+                stop_helper()
+            ok("25.8 test boyunca hiçbir sayfada CSP ihlali yok (katı stil politikası)", not CSP_VIOLATIONS, CSP_VIOLATIONS[:3])
 
             # ============ 15. Kalıcılık (tarayıcı deposu) ============
             c, pg = await newpage()
