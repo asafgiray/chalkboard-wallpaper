@@ -3,20 +3,31 @@
 ## Reporting a vulnerability / Açık bildirme
 
 **English:** Please do **not** open a public issue for security problems. Use GitHub's private
-reporting instead: **Security → Report a vulnerability** on this repository. Include the version,
+vulnerability reporting instead: <https://github.com/asafgiray/chalkboard-wallpaper/security/advisories/new>
+(**Security → Report a vulnerability** on this repository). Include the version,
 steps to reproduce and the impact. You will get an answer within 7 days. Fixes are released as soon
 as possible and credited to you if you wish.
 
 **Türkçe:** Güvenlik sorunları için lütfen herkese açık issue **açmayın**. Bu repodaki
-**Security → Report a vulnerability** (özel bildirim) bölümünü kullanın. Sürümü, adım adım nasıl
+**Security → Report a vulnerability** (özel bildirim) bölümünü kullanın:
+<https://github.com/asafgiray/chalkboard-wallpaper/security/advisories/new> Sürümü, adım adım nasıl
 tekrarlanacağını ve etkisini yazın. 7 gün içinde yanıt verilir; düzeltme en kısa sürede yayınlanır
 ve isterseniz adınız teşekkür olarak eklenir.
+
+### Disclosure timeline / Açıklama takvimi
+
+1. Acknowledgement within 7 days / 7 gün içinde alındı yanıtı.
+2. A fix or mitigation within 30 days for confirmed vulnerabilities / doğrulanan açıklar için 30 gün içinde düzeltme.
+3. Coordinated public disclosure (GitHub Security Advisory) after the fix is released, normally
+   within 90 days of the report / düzeltme yayınlandıktan sonra, genelde bildirimden en geç 90 gün
+   içinde koordineli açıklama.
 
 ## Supported versions / Desteklenen sürümler
 
 | Version | Supported |
 |---|---|
-| 4.x | ✅ |
+| 4.1.x | ✅ |
+| 4.0.x | ⚠️ security fixes only until 2027-03 |
 | < 4 | ❌ (please update / lütfen güncelleyin) |
 
 ## Scope and design / Kapsam ve tasarım
