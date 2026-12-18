@@ -4,8 +4,9 @@
 // inildiğinde ekranda görülen düzenin aynısı.
 import {app} from './app.js';
 import {canvas, wrapLines, shade} from './util.js';
-import {FOLDER_PATHS} from './config.js';
+import {FOLDER_PATHS, PALETTES} from './config.js';
 import * as rich from './rich.js';
+import {drawFolderIcon} from './folders.js';
 
 const MAX_W = 3840, MAX_H = 2160;
 
@@ -30,12 +31,12 @@ function drawItem(x, it, lock) {
   x.save();
   x.translate(it.x + w / 2, it.y + h / 2); x.rotate((it.rot || 0) * Math.PI / 180);
   try {
-    if (it.type === 'note') drawNote(x, body, it, w, h);
+    if (it.type === 'note') drawNote(x, body, app.items.welcomeView(it), w, h);
     else if (it.type === 'sticker') x.drawImage(body, -w / 2, -h / 2, w, h);
     else if (it.type === 'folder') drawFolder(x, body, it, w, h);
     else if (it.type === 'group' || it.type === 'desk') drawFrame(x, body, it, w, h);
     else if (it.type === 'shortcut') drawShortcut(x, body, it, w, h);
-    else if (it.type === 'image') drawImage(x, body, w, h);
+    else if (it.type === 'image') drawImage(x, body, w, h, it);
     else if (it.type === 'clock') drawClock(x, body, w, h);
     else if (it.type === 'calendar') drawCalendar(x, body, w, h);
   } catch (err) { console.warn('Görüntüye çizilemedi', it.type, err); }
@@ -167,8 +168,22 @@ function drawFrame(x, body, it, w, h) {
   if (img && img.complete && img.naturalWidth) x.drawImage(img, -w / 2, -h / 2, w, h);
   const t = body.querySelector('.g-title'); if (t) textAt(x, t, body, w, h, t.textContent);
   for (const c of body.querySelectorAll('.d-ico')) {
-    const o = offsetIn(c, body), ic = c.querySelector('.ic'), im = c.querySelector('img');
-    if (im && im.complete && im.naturalWidth) { const io = offsetIn(ic, body); x.drawImage(im, -w / 2 + io.x, -h / 2 + io.y, ic.offsetWidth, ic.offsetHeight); }
+    const o = offsetIn(c, body), ic = c.querySelector('.ic'), im = c.querySelector('img'), io = offsetIn(ic, body);
+    const ix = -w / 2 + io.x, iy = -h / 2 + io.y, iw = ic.offsetWidth, ih = ic.offsetHeight, light = app.bg.theme().light;
+    if (ic.classList.contains('own')) {
+      const st = it.dfs || 'chalk', pal = PALETTES[light ? 'light' : 'dark'].chalk;
+      drawFolderIcon(x, st, st === 'chalk' ? pal[Math.min(pal.length - 1, it.ci | 0)] : '#e9c46a', ix, iy + ih * 0.1, iw, ih * 0.8, light);
+    } else if (im && im.complete && im.naturalWidth) x.drawImage(im, ix, iy, iw, ih);
+    else {
+      const gf = ic.querySelector('.gi-file'), gi = ic.querySelector('.gi');
+      if (gf) {
+        const gw = gf.offsetWidth, gh = gf.offsetHeight, gx = ix + (iw - gw) / 2, gy = iy + (ih - gh) / 2;
+        x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 4; x.shadowOffsetY = 2; x.fillStyle = '#f4f1ea';
+        x.beginPath(); x.roundRect ? x.roundRect(gx, gy, gw, gh, [4, 12, 4, 4]) : x.rect(gx, gy, gw, gh); x.fill(); x.restore();
+        x.font = '700 9px "Segoe UI",sans-serif'; x.fillStyle = '#555'; x.textAlign = 'center'; x.textBaseline = 'bottom';
+        x.fillText(gf.textContent, gx + gw / 2, gy + gh - 6); x.textAlign = 'left';
+      } else if (gi) { x.fillStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.roundRect ? x.roundRect(ix + 1, iy + 1, iw - 2, ih - 2, 10) : x.rect(ix, iy, iw, ih); x.fill(); }
+    }
     const nm = c.querySelector('.d-name');
     if (nm) {
       const cs = getComputedStyle(nm), fs = parseFloat(cs.fontSize), no = offsetIn(nm, body);
@@ -187,24 +202,28 @@ function drawShortcut(x, body, it, w, h) {
     const cs = getComputedStyle(lab), fs = parseFloat(cs.fontSize);
     x.font = `${fs}px ${cs.fontFamily}`; x.fillStyle = cs.color; x.textAlign = 'center'; x.textBaseline = 'top';
     x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 4;
-    wrapLines(x, it.name, lab.offsetWidth).slice(0, 2).forEach((ln, i) => x.fillText(ln, 0, -h / 2 + lab.offsetTop + i * fs * 1.2));
+    wrapLines(x, lab.textContent, lab.offsetWidth).slice(0, 2).forEach((ln, i) => x.fillText(ln, 0, -h / 2 + lab.offsetTop + i * fs * 1.2));
     x.shadowBlur = 0; x.textAlign = 'left';
   }
 }
-function drawImage(x, body, w, h) {
-  x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 20; x.shadowOffsetY = 10;
-  x.fillStyle = '#fbfaf6'; x.fillRect(-w / 2, -h / 2, w, h); x.restore();
+function drawImage(x, body, w, h, it) {
+  const polaroid = !it.fr;
+  if (polaroid) { x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 20; x.shadowOffsetY = 10; x.fillStyle = '#fbfaf6'; x.fillRect(-w / 2, -h / 2, w, h); x.restore(); }
   const im = body.querySelector('.ph');
   if (im && im.complete && im.naturalWidth) {
     const o = offsetIn(im, body), dw = im.offsetWidth, dh = im.offsetHeight, s = Math.max(dw / im.naturalWidth, dh / im.naturalHeight);
-    const sw = dw / s, sh = dh / s;
-    x.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, -w / 2 + o.x, -h / 2 + o.y, dw, dh);
+    const sw = dw / s, sh = dh / s, dx = -w / 2 + o.x, dy = -h / 2 + o.y;
+    x.save();
+    if (!polaroid) { x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 20; x.shadowOffsetY = 10; }
+    if (it.fr === 'none') { x.beginPath(); x.roundRect ? x.roundRect(dx, dy, dw, dh, 10) : x.rect(dx, dy, dw, dh); x.fillStyle = '#000'; x.fill(); x.shadowColor = 'transparent'; x.clip(); }
+    x.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, dx, dy, dw, dh);
+    x.restore();
   }
   const tp = body.querySelector('.tape');
   if (tp) { x.save(); x.translate(0, -h / 2 + 1); x.rotate(-3 * Math.PI / 180); x.fillStyle = 'rgba(245,236,200,.75)'; x.fillRect(-tp.offsetWidth / 2, -12, tp.offsetWidth, tp.offsetHeight); x.restore(); }
 }
 function drawClock(x, body, w, h) {
-  for (const sel of ['.c-time', '.c-date']) { const e = body.querySelector(sel); if (e) textAt(x, e, body, w, h, e.textContent, 'center'); }
+  for (const sel of ['.c-time', '.c-ap', '.c-date']) { const e = body.querySelector(sel); if (e) textAt(x, e, body, w, h, e.textContent, 'center'); }
 }
 function drawCalendar(x, body, w, h) {
   const top = body.querySelector('.cal-top'), page = body.querySelector('.cal-page:not(.torn)');
@@ -216,7 +235,7 @@ function drawCalendar(x, body, w, h) {
   }
   if (top) {
     const th = top.offsetHeight, r = w * 0.05;
-    x.fillStyle = '#c4312d'; x.beginPath(); x.roundRect ? x.roundRect(-w / 2, -h / 2, w, th, [r, r, 0, 0]) : x.rect(-w / 2, -h / 2, w, th); x.fill();
+    x.fillStyle = getComputedStyle(top).backgroundColor || '#c4312d'; x.beginPath(); x.roundRect ? x.roundRect(-w / 2, -h / 2, w, th, [r, r, 0, 0]) : x.rect(-w / 2, -h / 2, w, th); x.fill();
     x.fillStyle = '#2b1513';
     for (const f of [0.27, 0.73]) { x.beginPath(); x.arc(-w / 2 + w * f, -h / 2 + th / 2, w * 0.035, 0, 7); x.fill(); }
   }
@@ -243,22 +262,14 @@ function textBox(x, elm, text, bold, body, w, h) {
 
 const paths = {};
 function drawFolder(x, body, f, w, h) {
-  const icon = body.querySelector('.icon'), iw = icon.offsetWidth, ih = icon.offsetHeight, s = iw / 100;
-  for (const k in FOLDER_PATHS) paths[k] = paths[k] || new Path2D(FOLDER_PATHS[k]);
-  x.save();
-  x.translate(-w / 2 + icon.offsetLeft, -h / 2 + icon.offsetTop); x.scale(s, ih / 80);
-  x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 10; x.shadowOffsetY = 4;
-  x.fillStyle = shade(f.color); x.fill(paths.back);
-  x.shadowColor = 'transparent';
-  x.fillStyle = '#fbfaf6'; x.fill(paths.paper);
-  x.fillStyle = f.color; x.fill(paths.front);
-  x.restore();
+  const icon = body.querySelector('.icon');
+  drawFolderIcon(x, f.st || 'paper', f.color, -w / 2 + icon.offsetLeft, -h / 2 + icon.offsetTop, icon.offsetWidth, icon.offsetHeight, app.bg.theme().light);
   const lab = body.querySelector('.label');
   if (lab && f.name) {
     const cs = getComputedStyle(lab), fs = parseFloat(cs.fontSize);
     x.font = `${fs}px ${cs.fontFamily}`; x.fillStyle = cs.color; x.textAlign = 'center'; x.textBaseline = 'top';
     x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 4;
-    const lines = wrapLines(x, f.name, lab.offsetWidth).slice(0, 2);
+    const lines = wrapLines(x, lab.textContent, lab.offsetWidth).slice(0, 2);
     lines.forEach((ln, i) => x.fillText(ln, 0, -h / 2 + lab.offsetTop + i * fs * 1.2));
   }
 }

@@ -51,16 +51,16 @@ Start-Sleep -Seconds 3
 Write-Host ''
 try {
     $r = Invoke-RestMethod -Uri "$url/ping" -TimeoutSec 5
-    Say "  Kurulum tamam. Yardimci program calisiyor (surum $($r.version))." "  Done. The helper app is running (version $($r.version))." 'Green'
-    if (-not $r.lockscreen) { Say '  Uyari: kilit ekrani ozelligi bu Windows surumunde acilamadi (helper.log dosyasina bakin).' '  Note: the lock screen feature could not start on this Windows version (see helper.log).' 'Yellow' }
+    Say "  Kurulum tamam. Yardımcı program çalışıyor (sürüm $($r.version))." "  Done. The helper app is running (version $($r.version))." 'Green'
+    if (-not $r.lockscreen) { Say '  Uyarı: kilit ekranı özelliği bu Windows sürümünde açılamadı (helper.log dosyasına bakın).' '  Note: the lock screen feature could not start on this Windows version (see helper.log).' 'Yellow' }
 } catch {
-    Say '  Yardimci program yanit vermedi. Kayit dosyasi:' '  The helper app did not respond. Log file:' 'Yellow'
+    Say '  Yardımcı program yanıt vermedi. Kayıt dosyası:' '  The helper app did not respond. Log file:' 'Yellow'
     Write-Host "  $dst\helper.log"
-    Say '  (Eski surum hala calisiyor olabilir: bilgisayari yeniden baslatip tekrar deneyin.)' '  (An older copy may still be running: restart your PC and try again.)'
+    Say '  (Eski sürüm hâlâ çalışıyor olabilir: bilgisayarı yeniden başlatıp tekrar deneyin.)' '  (An older copy may still be running: restart your PC and try again.)'
 }
 if ($FromSetup) { return }
 Write-Host ''
-Say "  Kurulum klasoru  : $dst" "  Install folder : $dst"
-Say "  Otomatik baslatma: $lnkPath" "  Starts with Windows: $lnkPath"
+Say "  Kurulum klasörü  : $dst" "  Install folder : $dst"
+Say "  Otomatik başlatma: $lnkPath" "  Starts with Windows: $lnkPath"
 Say '  Yedekler ve PNG  : Belgeler\Chalkboard' '  Backups and PNGs: Documents\Chalkboard'
 Write-Host ''

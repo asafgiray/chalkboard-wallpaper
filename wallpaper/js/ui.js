@@ -452,7 +452,7 @@ function buildSettings() {
   const list = h('div', {class: 'folder-list'}, folders.length ? folders.map(f =>
     h('div', {class: 'frow'},
       h('span', {class: 'fdot', vars: {'--c': f.color}}),
-      h('span', {class: 'fname', text: f.name}),
+      h('span', {class: 'fname', text: app.items.displayName(f)}),
       iconBtn(ICONS.open, T('Aç'), () => app.items.openFolder(f)),
       iconBtn(ICONS.trash, T('Kaldır'), () => { app.items.remove(f); refresh(); })))
     : [hint(T('Henüz klasör yok.'))]);

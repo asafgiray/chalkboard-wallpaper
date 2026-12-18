@@ -8,6 +8,7 @@ import {ICONS, PALETTES, DRAG_SLOP_PX, LONG_PRESS_MS, HELPER} from './config.js'
 import * as gesture from './gesture.js';
 import {T, getLang} from './i18n.js';
 import {authHeaders} from './storage.js';
+import {folderSVG} from './folders.js';
 
 export const FRAME_TYPES = new Set(['group', 'desk']);
 export const IMAGE_W = {s: 220, m: 320, l: 460};
@@ -15,7 +16,10 @@ export const CLOCK_W = {s: 210, m: 290, l: 400};
 export const CAL_W = {s: 130, m: 170, l: 230};
 export const ICON_W = {s: 64, m: 88, l: 116};
 const HEAD = 44;                       // çerçeve başlık şeridi
-const CELL_W = 96, CELL_H = 100;       // masaüstü alanı ızgarası
+// Masaüstü alanı ızgarası (simge boyutuna göre): hücre genişliği, yüksekliği, simge
+const CELLS = {s: {w: 80, h: 84, i: 36}, m: {w: 96, h: 100, i: 48}, l: {w: 118, h: 124, i: 64}};
+const cell = it => CELLS[it.isz] || CELLS.m;
+export const CAL_COLORS = ['#c4312d', '#2f6fd0', '#2e8b57', '#3a3a3a', '#e07a1f', '#8e44ad'];
 
 export function init() {
   app.widgets = {render, bindFrame, tap, menu, themeChanged, frameRect, membersOf, deskSize, startDesk, imageURL, refreshDesk,
@@ -44,13 +48,15 @@ function stamps(color, size, k) {
   stampCache.set(key, out);
   return out;
 }
-function chalkLine(x, pts, color, size, k, rnd) {
+function chalkLine(x, pts, color, size, k, rnd, dash = false) {
   const st = stamps(color, size, k), step = Math.max(0.8, size * 0.24);
-  let acc = 0;
+  let acc = 0, run = 0;
   for (let i = 1; i < pts.length; i++) {
     const A = pts[i - 1], B = pts[i], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
     let t = step - acc;
     while (t <= d) {
+      run += step;
+      if (dash && run % 30 > 17) { t += step; continue; }          // kesikli çizgi: 17 çizgi, 13 boşluk
       x.globalAlpha = 0.55 + rnd() * 0.4;
       const j = size * 0.08;
       x.drawImage(st[(rnd() * 4) | 0], A.x + dx * t / d - size / 2 + (rnd() - 0.5) * j, A.y + dy * t / d - size / 2 + (rnd() - 0.5) * j, size, size);
@@ -75,13 +81,13 @@ function framePoints(w, h, top, gap) {
   return pts.map(p => ({x: p.x + (rnd() - 0.5) * 1.2, y: p.y + (rnd() - 0.5) * 1.2}));
 }
 const frameCache = new Map();
-function frameURL(w, h, color, gapW, seed) {
+function frameURL(w, h, color, gapW, seed, dash) {
   const k = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-  const key = [w | 0, h | 0, color, gapW | 0, k].join('|');
+  const key = [w | 0, h | 0, color, gapW | 0, k, dash ? 1 : 0].join('|');
   if (frameCache.has(key)) return frameCache.get(key);
   const c = canvas(Math.round(w * k), Math.round(h * k)), x = c.getContext('2d');
   x.scale(k, k);
-  chalkLine(x, framePoints(w, h, HEAD / 2, [14, 14 + gapW]), color, 5, k, mulberry32(seed));
+  chalkLine(x, framePoints(w, h, HEAD / 2, [14, 14 + gapW]), color, 5, k, mulberry32(seed), dash);
   const url = c.toDataURL('image/png');
   c.width = c.height = 0;
   if (frameCache.size > 40) frameCache.delete(frameCache.keys().next().value);
@@ -93,8 +99,8 @@ const seedOf = id => [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0))
 
 /* ---------------- Çerçeve (grup) ve masaüstü alanı ---------------- */
 export function deskSize(it) {
-  const cols = Math.max(1, Math.floor((it.w - 24) / CELL_W)), n = Math.max(1, desk.items.length);
-  return {cols, h: it.folded ? HEAD + 8 : HEAD + 8 + Math.ceil(n / cols) * CELL_H + 12};
+  const c = cell(it), cols = Math.max(1, Math.floor((it.w - 24) / c.w)), n = Math.max(1, desk.items.length);
+  return {cols, h: it.folded ? HEAD + 8 : HEAD + 8 + Math.ceil(n / cols) * c.h + 12};
 }
 export function frameRect(it) {
   if (it.type === 'desk') return {x: it.x, y: it.y, w: it.w, h: deskSize(it).h};
@@ -136,12 +142,16 @@ function renderFrame(it) {
 function paintFrame(el, it) {
   const img = el.querySelector('.g-frame'), head = el.querySelector('.g-head'); if (!img || !head) return;
   const r = frameRect(it);
-  img.src = frameURL(r.w, r.h, chalkColor(it), head.offsetWidth + 12, seedOf(it.id));
+  img.src = frameURL(r.w, r.h, chalkColor(it), head.offsetWidth + 12, seedOf(it.id), !!it.dash);
   img.style.width = r.w + 'px'; img.style.height = r.h + 'px';
 }
 export function themeChanged() {
   if (!app.S) return;
-  for (const it of app.S.items) if (FRAME_TYPES.has(it.type)) { const el = app.items.el(it.id); if (el) paintFrame(el, it); }
+  for (const it of app.S.items) {
+    if (FRAME_TYPES.has(it.type) && it.type === 'group') { const el = app.items.el(it.id); if (el) paintFrame(el, it); }
+    // zemine göre renk alanlar yeniden çizilir (masaüstü alanının tebeşir klasörleri, saat, tebeşir klasör)
+    else if (it.type === 'desk' || it.type === 'clock' || (it.type === 'folder' && it.st === 'chalk')) app.items.rerender(it);
+  }
 }
 
 // Başlık şeridinden taşıma (içindekiler ve içindeki çizimler birlikte), sağ alttan boyutlandırma, katlama
@@ -213,11 +223,11 @@ export function bindFrame(el, it) {
     const body = el.querySelector('.body');
     el.classList.add('resizing');
     const move = ev => {
-      it.w = Math.round(clamp(w0 + (ev.clientX - sx) / s, it.type === 'desk' ? CELL_W + 24 : 180, 6000));
+      it.w = Math.round(clamp(w0 + (ev.clientX - sx) / s, it.type === 'desk' ? cell(it).w + 24 : 180, 6000));
       if (it.type === 'group') it.h = Math.round(clamp(h0 + (ev.clientY - sy) / s, 120, 6000));
       const r = frameRect(it);
       body.style.width = r.w + 'px'; body.style.height = r.h + 'px';
-      if (it.type === 'desk') { const g = body.querySelector('.d-grid'); if (g) g.style.gridTemplateColumns = `repeat(${deskSize(it).cols}, ${CELL_W}px)`; }
+      if (it.type === 'desk') { const g = body.querySelector('.d-grid'); if (g) g.style.gridTemplateColumns = `repeat(${deskSize(it).cols}, ${cell(it).w}px)`; }
     };
     const up = () => {
       gesture.clearIf('resize'); el.classList.remove('resizing');
@@ -292,16 +302,26 @@ function iconImg(path, cacheKey, kind, ext) {
   }
   return wrap;
 }
+function sorted(it) {
+  const list = [...desk.items], by = it.sort || 'type', coll = new Intl.Collator(getLang() === 'tr' ? 'tr' : 'en', {numeric: true});
+  if (by === 'name') list.sort((a, b) => coll.compare(a.name, b.name));
+  else if (by === 'date') list.sort((a, b) => (b.m.length - a.m.length) || (b.m > a.m ? 1 : b.m < a.m ? -1 : 0));
+  return list;                                       // 'type': yardımcının sırası (önce klasörler)
+}
 function deskGrid(it) {
-  const {cols} = deskSize(it);
-  const grid = h('div', {class: 'd-grid', style: {gridTemplateColumns: `repeat(${cols}, ${CELL_W}px)`}});
+  const {cols} = deskSize(it), c = cell(it), fst = it.dfs || 'chalk';
+  const grid = h('div', {class: 'd-grid', style: {gridTemplateColumns: `repeat(${cols}, ${c.w}px)`},
+    vars: {'--cw': c.w + 'px', '--ch': c.h + 'px', '--ic': c.i + 'px'}});
   if (desk.state === 'nohelper') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstündeki dosyaları burada görmek için yardımcı programın yeni sürümü gerekli: Kurulum - Setup.cmd')})); return grid; }
   if (desk.state === 'error') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstü okunamadı. Birazdan yeniden denenecek.')})); return grid; }
   if (!desk.items.length) { grid.append(h('div', {class: 'd-empty', text: desk.state === 'ok' ? T('Masaüstün boş.') : T('Masaüstü yükleniyor…')})); return grid; }
-  for (const d of desk.items) {
-    const cell = h('button', {class: 'd-ico', 'data-did': d.id, title: d.name},
-      iconImg('/desktop/icon/' + d.id, 'd:' + d.id + ':' + d.m, d.kind, d.ext), h('span', {class: 'd-name', text: d.name}));
-    grid.append(cell);
+  const light = app.bg.theme().light, fcol = chalkColor(it);
+  for (const d of sorted(it)) {
+    // Klasörler tahtaya uygun simgeyle (Tebeşir / Kâğıt / Kraft); istenirse Windows'un kendi simgesi
+    const ic = d.kind === 'folder' && fst !== 'windows'
+      ? h('div', {class: 'ic own', html: folderSVG(fst, fst === 'chalk' ? fcol : '#e9c46a', light)})
+      : iconImg('/desktop/icon/' + d.id, 'd:' + d.id + ':' + d.m, d.kind, d.ext);
+    grid.append(h('button', {class: 'd-ico', 'data-did': d.id, 'data-kind': d.kind, title: d.name}, ic, h('span', {class: 'd-name', text: d.name})));
   }
   grid.addEventListener('pointerdown', e => { if (e.target.closest('.d-ico')) e.stopPropagation(); });
   grid.addEventListener('click', e => {
@@ -322,7 +342,7 @@ async function openDesktop(cell, id) {
 /* ---------------- Kısayol ---------------- */
 function renderShortcut(it) {
   const s = ICON_W[it.size] || ICON_W.m;
-  const lab = h('div', {class: 'label', spellcheck: 'false', text: it.name});
+  const lab = h('div', {class: 'label', spellcheck: 'false', text: app.items.displayName(it)});
   const icon = iconImg('/shortcut/icon/' + it.lid, 's:' + it.lid, it.kind || 'file', it.ext || '');
   return h('div', {class: 'item shortcut' + (it.lid ? '' : ' broken')}, h('div', {class: 'body', vars: {'--s': s + 'px'}}, icon, lab));
 }
@@ -343,15 +363,19 @@ function renderImage(it) {
   const w = IMAGE_W[it.size] || IMAGE_W.m, ar = clamp(it.ar || 0.75, 0.2, 5);
   const img = h('img', {class: 'ph', alt: '', draggable: 'false', style: {width: w + 'px', height: Math.round(w * ar) + 'px'}});
   imageURL(it.src).then(u => { if (u) img.src = u; else img.classList.add('missing'); });
-  return h('div', {class: 'item image'}, h('div', {class: 'body'}, h('span', {class: 'tape'}), img));
+  const fr = it.fr === 'tape' || it.fr === 'none' ? ' fr-' + it.fr : '';
+  return h('div', {class: 'item image' + fr}, h('div', {class: 'body'}, it.fr === 'none' ? null : h('span', {class: 'tape'}), img));
 }
 
 /* ---------------- Saat ve takvim ---------------- */
 const locale = () => (getLang() === 'tr' ? 'tr-TR' : 'en-GB');
 export function clockText(it, now = new Date()) {
-  const time = new Intl.DateTimeFormat(locale(), {hour: '2-digit', minute: '2-digit', hour12: !!it.h12}).format(now);
+  // 12 saatte "ÖÖ/ÖS" (am/pm) rakamların yanında küçük yazılır; saat tek satırda kalır
+  const parts = new Intl.DateTimeFormat(locale(), {hour: it.h12 ? 'numeric' : '2-digit', minute: '2-digit', hour12: !!it.h12}).formatToParts(now);
+  const time = parts.filter(p => p.type !== 'dayPeriod').map(p => p.value).join('').trim();
+  const ap = it.h12 ? (parts.find(p => p.type === 'dayPeriod') || {}).value || '' : '';
   const date = new Intl.DateTimeFormat(locale(), {weekday: 'long', day: 'numeric', month: 'long'}).format(now);
-  return {time, date};
+  return {time, ap, date};
 }
 export function calendarParts(now = new Date()) {
   const L = locale();
@@ -360,9 +384,10 @@ export function calendarParts(now = new Date()) {
 }
 function renderClock(it) {
   const w = CLOCK_W[it.size] || CLOCK_W.m, t = clockText(it);
-  const body = h('div', {class: 'body', vars: {'--w': w + 'px'}},
-    h('div', {class: 'c-time', text: t.time}), it.noDate ? null : h('div', {class: 'c-date', text: t.date}));
-  return h('div', {class: 'item clock'}, body);
+  const body = h('div', {class: 'body', vars: {'--w': w + 'px', '--cc': chalkColor(it)}},
+    h('div', {class: 'c-row'}, h('span', {class: 'c-time', text: t.time}), t.ap ? h('span', {class: 'c-ap', text: t.ap}) : null),
+    it.noDate ? null : h('div', {class: 'c-date', text: t.date}));
+  return h('div', {class: 'item clock' + (it.font === 'plain' ? ' plain' : '')}, body);
 }
 function calPage(p) {
   return h('div', {class: 'cal-page'}, h('div', {class: 'cal-month', text: p.month + ' ' + p.year}),
@@ -370,7 +395,7 @@ function calPage(p) {
 }
 function renderCalendar(it) {
   const w = CAL_W[it.size] || CAL_W.m, p = calendarParts();
-  const body = h('div', {class: 'body', vars: {'--w': w + 'px'}, dataset: {key: p.key}},
+  const body = h('div', {class: 'body', vars: {'--w': w + 'px', '--hc': CAL_COLORS[clamp(it.hc | 0, 0, CAL_COLORS.length - 1)]}, dataset: {key: p.key}},
     h('div', {class: 'cal-top'}, h('i'), h('i')), h('div', {class: 'cal-stack'}), calPage(p));
   return h('div', {class: 'item calendar'}, body);
 }
@@ -385,8 +410,9 @@ function tick() {
   for (const it of app.S.items) {
     const el = app.items.el(it.id); if (!el) continue;
     if (it.type === 'clock') {
-      const t = clockText(it, now), a = el.querySelector('.c-time'), b = el.querySelector('.c-date');
+      const t = clockText(it, now), a = el.querySelector('.c-time'), b = el.querySelector('.c-date'), ap = el.querySelector('.c-ap');
       if (a && a.textContent !== t.time) a.textContent = t.time;
+      if (ap && ap.textContent !== t.ap) ap.textContent = t.ap;
       if (b && b.textContent !== t.date) b.textContent = t.date;
     } else if (it.type === 'calendar') {
       const body = el.querySelector('.body');
@@ -435,6 +461,13 @@ export function menu(it, m, change) {
     m.append(U.row(U.textButton(ICONS.edit, T('Başlığı değiştir'), () => { U.closeCtx(); app.items.renameTitle(it); }),
                    U.textButton(it.folded ? ICONS.unfold : ICONS.fold, it.folded ? T('Aç') : T('Katla'), () => { U.closeCtx(); toggleFold(it); })));
     m.append(U.title(T('Çizgi rengi')), U.swatchRow(U.palette('chalk'), chalkColor(it), c => change(it, () => { it.ci = U.palette('chalk').indexOf(c); })));
+    m.append(U.title(T('Çizgi stili')), U.seg([['0', T('Kesintisiz')], ['1', T('Kesikli')]], it.dash ? '1' : '0', v => change(it, () => { if (v === '1') it.dash = true; else delete it.dash; })));
+    if (it.type === 'desk') {
+      m.append(U.title(T('Simge boyutu')), U.seg([['s', T('Küçük')], ['m', T('Orta')], ['l', T('Büyük')]], it.isz || 'm', v => change(it, () => { if (v === 'm') delete it.isz; else it.isz = v; })));
+      m.append(U.title(T('Klasör simgesi')), U.seg([['chalk', T('Tebeşir')], ['paper', T('Kâğıt')], ['kraft', T('Kraft')], ['windows', 'Windows']], it.dfs || 'chalk',
+        v => change(it, () => { if (v === 'chalk') delete it.dfs; else it.dfs = v; })));
+      m.append(U.title(T('Sıralama')), U.seg([['type', T('Tür')], ['name', T('Ad')], ['date', T('Tarih')]], it.sort || 'type', v => change(it, () => { if (v === 'type') delete it.sort; else it.sort = v; })));
+    }
     if (it.type === 'group') m.append(U.hint(T('Başlığından tutup taşı: içindeki notlar, simgeler ve çizimler de gelir. Sağ alt köşeden boyutlandır.')));
     else m.append(U.hint(T('Masaüstündeki dosya ve kısayollar burada. Bir simgeye dokununca açılır; masaüstüne yeni dosya kaydedince burada da belirir.')));
     return false;
@@ -444,8 +477,17 @@ export function menu(it, m, change) {
                    U.textButton(ICONS.edit, T('Adını değiştir'), () => { U.closeCtx(); app.items.renameLabel(it); })));
   }
   if (it.type === 'clock') {
+    m.append(U.title(T('Renk')), U.swatchRow(U.palette('chalk'), chalkColor(it), c => change(it, () => { const i = U.palette('chalk').indexOf(c); if (i > 0) it.ci = i; else delete it.ci; })));
+    m.append(U.title(T('Yazı')), U.seg([['hand', T('Tebeşir')], ['plain', T('Sade')]], it.font === 'plain' ? 'plain' : 'hand', v => change(it, () => { if (v === 'plain') it.font = 'plain'; else delete it.font; })));
     m.append(U.title(T('Saat biçimi')), U.seg([['0', '24 ' + T('saat')], ['1', '12 ' + T('saat')]], it.h12 ? '1' : '0', v => change(it, () => { if (v === '1') it.h12 = true; else delete it.h12; })));
     m.append(U.title(T('Tarih')), U.seg([['1', T('Göster')], ['0', T('Gizle')]], it.noDate ? '0' : '1', v => change(it, () => { if (v === '0') it.noDate = true; else delete it.noDate; })));
+  }
+  if (it.type === 'calendar') {
+    m.append(U.title(T('Renk')), U.swatchRow(CAL_COLORS, CAL_COLORS[clamp(it.hc | 0, 0, CAL_COLORS.length - 1)], c => change(it, () => { const i = CAL_COLORS.indexOf(c); if (i > 0) it.hc = i; else delete it.hc; })));
+  }
+  if (it.type === 'image') {
+    m.append(U.title(T('Çerçeve')), U.seg([['polaroid', T('Fotoğraf')], ['tape', T('Bant')], ['none', T('Yok')]], it.fr || 'polaroid',
+      v => change(it, () => { if (v === 'polaroid') delete it.fr; else it.fr = v; })));
   }
   return true;
 }

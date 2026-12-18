@@ -12,8 +12,8 @@ Remove-Item $lnkPath -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $dst 'ChalkboardHelper.ps1'), (Join-Path $dst 'start-helper.vbs') -Force -ErrorAction SilentlyContinue
 
 Write-Host ''
-Say '  Yardimci program durduruldu ve otomatik baslatma kaldirildi.' '  The helper app was stopped and removed from startup.' 'Green'
-Say "  Tahtalarin silinmedi: $dst\data" "  Your boards were not deleted: $dst\data"
+Say '  Yardımcı program durduruldu ve otomatik başlatma kaldırıldı.' '  The helper app was stopped and removed from startup.' 'Green'
+Say "  Tahtaların silinmedi: $dst\data" "  Your boards were not deleted: $dst\data"
 Say '  Yedeklerin: Belgeler\Chalkboard' '  Your backups: Documents\Chalkboard'
-Say '  (Tamamen silmek istersen bu klasorleri elle silebilirsin.)' '  (To remove everything, delete these folders yourself.)'
+Say '  (Tamamen silmek istersen bu klasörleri elle silebilirsin.)' '  (To remove everything, delete these folders yourself.)'
 Write-Host ''

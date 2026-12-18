@@ -298,6 +298,46 @@ async def main():
             sr = await pg.locator(".search-results").inner_text()
             await pg.click(".sres"); await pg.wait_for_timeout(900)
             ok("7.3 arama diğer tahtadakini buluyor (büyük/küçük harf, Türkçe), tıklayınca o tahtaya geçiyor", "İkinci" in sr and await S(pg, "S.name") == "İkinci", sr[:80])
+            # ===================== 9. Kişiselleştirme =====================
+            await pg.keyboard.press("Escape")
+            await pg.evaluate("__chalkboard.store.boards.switchTo(__chalkboard.store.boards.list()[0].id)"); await pg.wait_for_timeout(1500)
+            await S(pg, f"(()=>{{const c=S.items.find(i=>i.type==='clock');c.h12=true;c.ci=1;c.font='plain';A.items.rerender(c)}})()")
+            cl = await pg.evaluate("(()=>{const e=document.querySelector('.item.clock'),t=e.querySelector('.c-time'),r=e.querySelector('.c-row');"
+                                   "return [t.textContent, (e.querySelector('.c-ap')||{}).textContent, getComputedStyle(e.querySelector('.body')).color, e.classList.contains('plain'), r.offsetHeight < t.offsetHeight*1.5]})()")
+            ok("9.1 saat: 12 saat (ÖÖ/ÖS küçük, tek satır), renk ve sade yazı seçilebiliyor", cl[1] in ("ÖÖ", "ÖS") and ":" in cl[0] and cl[2] == "rgb(255, 232, 115)" and cl[3] and cl[4], cl)
+            await S(pg, "(()=>{const k=S.items.find(i=>i.type==='calendar');k.hc=1;A.items.rerender(k)})()")
+            ok("9.2 takvim şeridinin rengi değiştirilebiliyor", await pg.evaluate("getComputedStyle(document.querySelector('.cal-top')).backgroundColor") == "rgb(47, 111, 208)")
+            await S(pg, "(()=>{const d=S.items.find(i=>i.type==='desk');d.dfs='kraft';d.isz='l';d.sort='name';A.items.rerender(d)})()")
+            dk = await pg.evaluate("[...document.querySelectorAll('.d-ico')].map(e=>[e.querySelector('.d-name').textContent, !!e.querySelector('.ic.own')])")
+            big = await pg.evaluate("document.querySelector('.d-ico').offsetWidth")
+            ok("9.3 masaüstü alanı: kendi klasör simgeleri, büyük simge ve ada göre sıralama", [n for n, _ in dk][:2] == ["Chrome", "Projeler"] and dict(dk)["Projeler"] and not dict(dk)["Chrome"] and big == 118, (dk, big))
+            await S(pg, "(()=>{const d=S.items.find(i=>i.type==='desk');d.dfs='windows';A.items.rerender(d)})()")
+            ok("9.4 istenirse Windows'un kendi klasör simgesi kullanılıyor", not await pg.evaluate("!!document.querySelector('.d-ico .ic.own')"))
+            await S(pg, "(()=>{const im=S.items.find(i=>i.type==='image');im.fr='none';A.items.rerender(im)})()")
+            ok("9.5 resim çerçevesi seçilebiliyor (çerçevesiz: bant yok)", await pg.evaluate("!!document.querySelector('.item.image.fr-none') && !document.querySelector('.item.image .tape')"))
+            bad = await pg.evaluate("""import('./js/state.js').then(m=>m.sanitizeBoard({v:4,id:'abcdef0123456789',arrows:[],items:[
+                {id:'c1aaaaaa',type:'clock',ci:99,font:'<x>',h12:'yes'},{id:'k1aaaaaa',type:'calendar',hc:-5},
+                {id:'d1aaaaaa',type:'desk',w:400,dfs:'javascript:',sort:'x',isz:'xl'},{id:'f1aaaaaa',type:'folder',st:'evil',color:'red'},
+                {id:'i1aaaaaa',type:'image',src:'0123456789abcdef',fr:'<img>'}]},1600,900,1).items)""")
+            ok("9.6 geçersiz kişiselleştirme değerleri temizleniyor", bad[0].get("ci") == 5 and "font" not in bad[0] and "h12" not in bad[0] and "hc" not in bad[1]
+               and not any(k in bad[2] for k in ("dfs", "sort", "isz")) and "st" not in bad[3] and "fr" not in bad[4], bad)
+            # her menü iki dilde: İngilizcede Türkçe, Türkçede İngilizce kalmamış
+            leaks = await pg.evaluate("""(async()=>{const A=__chalkboard,TR='çğıöşüÇĞİÖŞÜâ',EN=(await import('./js/i18n-en.js')).EN,envals=new Set(Object.entries(EN).filter(([k,v])=>k!==v).map(([k,v])=>v));
+              const own=new Set(['Türkçe']);const mine=()=>{for(const d of document.querySelectorAll('.d-name,.note:not([data-id^="w"]) .note-title,.note .note-text,.note .li-text,.g-title,.label,#board-chip .nm,.bname .nm'))
+                for(const l of d.innerText.split('\\n'))own.add(l.trim())};
+              const grab=()=>[...document.querySelectorAll('#panel:not([hidden]),#ctx:not([hidden]),#items')].map(e=>e.innerText).join('\\n')+'\\n'+
+                [...document.querySelectorAll('[title],[aria-label],[placeholder],[data-ph]')].map(e=>[e.title,e.getAttribute('aria-label'),e.placeholder,e.dataset.ph].join('\\n')).join('\\n');
+              const out=[];
+              for(const lang of ['en','tr']){A.S.settings.lang=lang;A.applySettings();A.items.renderAll();
+                const check=()=>{mine();for(const l of grab().split('\\n').map(x=>x.trim()).filter(Boolean)){if(own.has(l))continue;
+                  if(lang==='en'&&[...l].some(c=>TR.includes(c)))out.push(lang+': '+l);if(lang==='tr'&&envals.has(l)&&l.length>2)out.push(lang+': '+l)}};
+                for(const t of ['pen','chalk','marker','eraser','shape','note','emoji','arrow','select','add','settings','boards','search']){A.S.tool=t;document.querySelector('#panel').hidden=false;A.ui.refresh();
+                  const adv=document.querySelector('.adv-toggle');if(adv&&!document.querySelector('.adv.open'))adv.click();check()}
+                A.S.tool=null;A.ui.refresh();
+                for(const it of A.S.items){const el=A.items.el(it.id);if(!el)continue;A.items.openCtx(el,it);check();A.ui.closeCtx()}}
+              A.S.settings.lang='tr';A.applySettings();A.items.renderAll();return [...new Set(out)]})()""")
+            ok("9.7 tüm menüler ve öğe ayarları iki dilde de karışmıyor (İngilizcede Türkçe, Türkçede İngilizce yok)", not leaks, leaks[:8])
+
             # ===================== 8. Boştayken iş yok =====================
             await pg.evaluate("""(()=>{window.__raf=0;const o=requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>{window.__raf++;return o(f)};return 0})()""")
             await pg.mouse.move(5, 880); await pg.wait_for_timeout(3000)

@@ -336,11 +336,13 @@ body[data-tool="select"] #surface{cursor:crosshair}
   background:linear-gradient(135deg,transparent 52%,rgba(244,241,234,.9) 52%,rgba(244,241,234,.9) 60%,transparent 60%,transparent 70%,rgba(244,241,234,.9) 70%,rgba(244,241,234,.9) 78%,transparent 78%)}
 .light .g-grip{background:linear-gradient(135deg,transparent 52%,rgba(42,39,34,.8) 52%,rgba(42,39,34,.8) 60%,transparent 60%,transparent 70%,rgba(42,39,34,.8) 70%,rgba(42,39,34,.8) 78%,transparent 78%)}
 .g-grip:hover{opacity:1}
-.d-grid{position:absolute;left:12px;top:52px;display:grid;grid-auto-rows:100px;pointer-events:auto}
-.d-ico{width:96px;height:100px;border:0;background:transparent;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px 4px 0;cursor:pointer;color:#f4f1ea}
+.d-grid{position:absolute;left:12px;top:52px;display:grid;grid-auto-rows:var(--ch,100px);pointer-events:auto}
+.d-ico{width:var(--cw,96px);height:var(--ch,100px);border:0;background:transparent;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px 4px 0;cursor:pointer;color:#f4f1ea}
 .d-ico:hover{background:rgba(255,255,255,.08)}
-.d-ico .ic{width:48px;height:48px;display:grid;place-items:center;flex:none}
-.d-ico .ic img{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.d-ico .ic{width:var(--ic,48px);height:var(--ic,48px);display:grid;place-items:center;flex:none}
+.d-ico .ic.own svg{width:100%;height:80%;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+.d-ico .ic.own .fold-chalk,.folder .icon.chalk{filter:none}
+.d-ico .ic img{width:var(--ic,48px);height:var(--ic,48px);object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
 .d-name{font:500 12px/1.25 "Segoe UI",system-ui,sans-serif;text-align:center;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
   word-break:break-word;text-shadow:0 1px 3px rgba(0,0,0,.85)}
 .light .d-ico{color:#2a2722}
@@ -374,22 +376,32 @@ body[data-tool="select"] #surface{cursor:crosshair}
   box-shadow:0 1px 2px rgba(0,0,0,.18);z-index:1}
 
 /* ---------- 4.2: Tebeşir saat ---------- */
-.clock .body{width:var(--w);display:flex;flex-direction:column;align-items:center;gap:calc(var(--w)*.01);padding:calc(var(--w)*.03) 0;color:#f4f1ea}
-.light .clock .body{color:#2e2c28}
+.clock .body{width:var(--w);display:flex;flex-direction:column;align-items:center;gap:calc(var(--w)*.01);padding:calc(var(--w)*.03) 0;color:var(--cc,#f4f1ea)}
+.clock.plain .c-time{font-family:"Segoe UI",system-ui,sans-serif;font-weight:300;letter-spacing:-.01em;text-shadow:none}
+.clock.plain .c-date{font-family:"Segoe UI",system-ui,sans-serif;font-weight:400;letter-spacing:.02em}
 .c-time{font-family:var(--hand-font);font-weight:700;font-size:calc(var(--w)*.3);line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums;
   text-shadow:0 0 1px currentColor,0 0 6px rgba(255,255,255,.12);opacity:.95}
+.c-row{display:flex;align-items:baseline;gap:calc(var(--w)*.025);white-space:nowrap}
+.c-ap{font-family:var(--hand-font);font-size:calc(var(--w)*.09);font-weight:700;opacity:.85}
+.clock.plain .c-ap{font-family:"Segoe UI",system-ui,sans-serif;font-weight:400}
 .c-date{font-family:var(--hand-font);font-size:calc(var(--w)*.083);opacity:.8;white-space:nowrap}
 .light .c-time{text-shadow:none}
 
 /* ---------- 4.2: Günlük takvim yaprağı ---------- */
 .calendar .body{position:relative;width:var(--w);padding-top:calc(var(--w)*.15)}
-.cal-top{position:absolute;left:0;top:0;right:0;height:calc(var(--w)*.2);background:linear-gradient(#d83a35,#b52a26);border-radius:calc(var(--w)*.05) calc(var(--w)*.05) 0 0;
+.cal-top{position:absolute;left:0;top:0;right:0;height:calc(var(--w)*.2);background-color:var(--hc,#c4312d);background-image:linear-gradient(rgba(255,255,255,.12),rgba(0,0,0,.1));border-radius:calc(var(--w)*.05) calc(var(--w)*.05) 0 0;
   box-shadow:0 2px 3px rgba(0,0,0,.3);z-index:3;display:flex;justify-content:space-around;align-items:center}
 .cal-top i{width:calc(var(--w)*.07);height:calc(var(--w)*.07);border-radius:50%;background:#2b1513;box-shadow:inset 0 1px 2px rgba(0,0,0,.6)}
 .cal-page,.cal-stack{background:#fbfaf6;text-align:center;font-family:"Segoe UI",system-ui,sans-serif;color:#2a2722}
 .cal-page{position:relative;z-index:2;padding:calc(var(--w)*.08) 0 calc(var(--w)*.09);box-shadow:0 12px 18px -9px rgba(0,0,0,.7),0 1px 3px rgba(0,0,0,.25);transform-origin:50% 0}
 .cal-page.torn{position:absolute;left:0;right:0;top:calc(var(--w)*.15);z-index:4}
 .cal-stack{position:absolute;left:3px;right:3px;bottom:-4px;height:30%;z-index:1;box-shadow:0 2px 2px rgba(0,0,0,.25)}
-.cal-month{font-weight:700;font-size:calc(var(--w)*.095);letter-spacing:.08em;text-transform:uppercase;color:#b52a26}
+.cal-month{font-weight:700;font-size:calc(var(--w)*.095);letter-spacing:.08em;text-transform:uppercase;color:var(--hc,#b52a26)}
 .cal-day{font-weight:800;font-size:calc(var(--w)*.46);line-height:1.02;letter-spacing:-.03em}
 .cal-wd{font-size:calc(var(--w)*.1);font-weight:600;opacity:.75}
+
+/* Resim çerçeve seçenekleri */
+.image.fr-tape .body{padding:0;background:transparent;box-shadow:none}
+.image.fr-tape .ph{box-shadow:0 14px 22px -10px rgba(0,0,0,.75),0 2px 5px rgba(0,0,0,.35)}
+.image.fr-none .body{padding:0;background:transparent;box-shadow:none}
+.image.fr-none .ph{border-radius:10px;box-shadow:0 14px 22px -10px rgba(0,0,0,.75),0 2px 5px rgba(0,0,0,.35)}

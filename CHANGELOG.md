@@ -21,7 +21,19 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
 - **Pictures** (pinned photo look), **file and app shortcuts**, a **chalk digital clock** and a
   **tear-off daily calendar**. / Resim, kısayol, tebeşir saat, günlük takvim yaprağı.
 
+- **Personalisation:** clock colour, chalk or plain lettering, 12/24-hour (small AM/PM), date on/off;
+  calendar colour; frame line colour and solid/dashed line; desktop-area icon size, folder icon and
+  sort order; picture frame (photo, tape, none). / Saat rengi ve yazısı, 12/24 saat, takvim rengi,
+  çerçeve çizgisi, masaüstü simge boyutu, klasör simgesi ve sıralama, resim çerçevesi.
+- **Folder icons that match the board:** Chalk (drawn on the board, follows the background), Paper
+  and Kraft, for board folders and the desktop area; Windows' own folder icon is still an option.
+  / Tahtaya uygun klasör simgeleri: Tebeşir, Kâğıt, Kraft.
+
 ### Changed / Değişti
+- Language check: every menu, tooltip and item option is fully English or fully Turkish (now an
+  automated test); the untouched welcome note follows the interface language; default names
+  ("Folder", "Shortcut") are shown in the current language; installer messages use proper
+  Turkish letters. / Dil denetimi: menüler iki dilde de karışmıyor; Türkçe karakter düzeltmeleri.
 - Switching between dark and light backgrounds recolours existing drawings and arrows so they stay
   readable; one Undo reverts both. / Açık/koyu zemine geçince çizimler okunur kalıyor.
 - Backups now include pictures. / Yedekler resimleri de içeriyor.
@@ -31,7 +43,7 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
   opened, and Explorer does the opening. Links must be plain `http`/`https` (no credentials, quotes or
   other schemes). Pictures are stored encrypted with DPAPI. Rich note data is validated; pasted HTML
   is inserted as plain text.
-- New feature test suite (45 checks) runs on every commit.
+- New feature test suite (52 checks) runs on every commit.
 
 ## 4.1.0 — 2026-12-18
 

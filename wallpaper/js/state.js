@@ -111,6 +111,12 @@ function cleanItem(it, W, H) {
     const g = {...base, rot: 0, z: num(it.z, 0, 0, 1e7) | 0, w: num(it.w, 480, 120, 20000) | 0, title: str(it.title, 60)};
     if (it.type === 'group') g.h = num(it.h, 340, 80, 20000) | 0;
     if (ci) g.ci = ci;
+    if (it.dash === true) g.dash = true;
+    if (it.type === 'desk') {
+      if (it.isz === 's' || it.isz === 'l') g.isz = it.isz;
+      if (['paper', 'kraft', 'windows'].includes(it.dfs)) g.dfs = it.dfs;
+      if (it.sort === 'name' || it.sort === 'date') g.sort = it.sort;
+    }
     if (it.folded === true) {
       g.folded = true;
       if (it.type === 'group') g.members = (Array.isArray(it.members) ? it.members : []).filter(x => typeof x === 'string' && /^[a-z0-9]{6,32}$/i.test(x)).slice(0, LIMITS.items);
@@ -119,12 +125,24 @@ function cleanItem(it, W, H) {
   }
   if (it.type === 'shortcut') return {...base, lid: hex16(it.lid), name: str(it.name, LIMITS.nameLen, 'Kısayol'),
     kind: oneOf(it.kind, ['folder', 'link', 'url', 'app', 'file'], 'file'), ext: str(it.ext, 8).toLowerCase().replace(/[^a-z0-9]/g, '')};
-  if (it.type === 'image') { const src = hex16(it.src); return src ? {...base, src, ar: num(it.ar, 0.75, 0.2, 5)} : null; }
-  if (it.type === 'clock') { const c = {...base}; if (it.h12 === true) c.h12 = true; if (it.noDate === true) c.noDate = true; return c; }
-  if (it.type === 'calendar') return {...base};
+  if (it.type === 'image') {
+    const src = hex16(it.src); if (!src) return null;
+    const im = {...base, src, ar: num(it.ar, 0.75, 0.2, 5)};
+    if (it.fr === 'tape' || it.fr === 'none') im.fr = it.fr;
+    return im;
+  }
+  if (it.type === 'clock') {
+    const c = {...base}; if (it.h12 === true) c.h12 = true; if (it.noDate === true) c.noDate = true;
+    if (ci) c.ci = ci; if (it.font === 'plain') c.font = 'plain';
+    return c;
+  }
+  if (it.type === 'calendar') { const c = {...base}; const hc = num(it.hc, 0, 0, 5) | 0; if (hc) c.hc = hc; return c; }
   if (it.type === 'sticker') return ALL_EMOJIS.has(it.e) ? {...base, e: it.e} : null;
-  if (it.type === 'folder') return {...base, color: color(it.color, FOLDER_COLORS[0]),
-    name: str(it.name, LIMITS.nameLen, 'Klasör'), fid: /^[a-f0-9]{16}$/.test(it.fid || '') ? it.fid : ''};
+  if (it.type === 'folder') {
+    const f = {...base, color: color(it.color, FOLDER_COLORS[0]), name: str(it.name, LIMITS.nameLen, 'Klasör'), fid: /^[a-f0-9]{16}$/.test(it.fid || '') ? it.fid : ''};
+    if (it.st === 'chalk' || it.st === 'kraft') f.st = it.st;
+    return f;
+  }
   return null;
 }
 

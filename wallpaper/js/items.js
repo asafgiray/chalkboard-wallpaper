@@ -11,6 +11,7 @@ import {attachDedupe} from './dedupe.js';
 import {T} from './i18n.js';
 import * as rich from './rich.js';
 import * as W from './widgets.js';
+import {folderSVG, FOLDER_STYLES} from './folders.js';
 
 let layer;
 const els = new Map();       // id -> öğe elemanı
@@ -30,7 +31,7 @@ export function init() {
                itemAt, highlight, startEdit, label, place, rerender, hidden: id => hiddenIds.has(id), markSelected, reveal,
                openCtx: (el, it) => openCtx(el, it), renameTitle, renameLabel, themeChanged: W.themeChanged,
                addGroup, addDesk, addShortcut, addImage, addClock, addCalendar,
-               openFolder: f => openFolder(els.get(f.id), f)};
+               openFolder: f => openFolder(els.get(f.id), f), displayName, welcomeView: n => welcomeView(n)};
 }
 
 const hist = () => app.history;
@@ -184,7 +185,14 @@ function limitInput(f, max, oneLine) {
 }
 
 /* ---------- Not ---------- */
-function renderNote(n) {
+// Hoş geldin notu, kullanıcı değiştirmediyse arayüz diliyle gösterilir
+const WELCOME = [['Merhaba! 👋', 'Sol üstteki butona dokun.\nBeni silmek için basılı tut.'], ['Hello! 👋', 'Tap the button at the top left.\nPress and hold me to delete.']];
+function welcomeView(n) {
+  if (!n.welcome || n.rich || !WELCOME.some(([t, x]) => t === n.title && x === n.text)) return n;
+  return {...n, title: T(WELCOME[0][0]), text: T(WELCOME[0][1])};
+}
+function renderNote(n0) {
+  const n = n0.welcome ? new Proxy(n0, {get: (o, k) => (k === 'title' || k === 'text') ? welcomeView(o)[k] : o[k], set: (o, k, v) => { o[k] = v; return true; }}) : n0;
   const w = NOTE_SIZES[n.size] || NOTE_SIZES.m;
   const title = h('div', {class: 'note-title', 'data-ph': T('Başlık'), spellcheck: 'false', text: n.title});
   let content;
@@ -494,18 +502,12 @@ function renderSticker(st) {
 }
 
 /* ---------- Klasör ---------- */
-function folderSVG(color) {
-  const p = FOLDER_PATHS;
-  return `<svg viewBox="0 0 100 80" aria-hidden="true">
-    <path d="${p.back}" fill="${shade(color)}"/>
-    <path d="${p.paper}" fill="#fbfaf6"/>
-    <path d="${p.front}" fill="${color}"/>
-    <path d="${p.shine}" stroke="rgba(255,255,255,.35)" stroke-width="2" stroke-linecap="round" fill="none"/>
-  </svg>`;
-}
+// Varsayılan adlar ("Klasör", "Kısayol") arayüz diline göre gösterilir
+const DEFAULT_NAMES = {Klasör: 'Klasör', Folder: 'Klasör', Kısayol: 'Kısayol', Shortcut: 'Kısayol'};
+export const displayName = it => (DEFAULT_NAMES[it.name] ? T(DEFAULT_NAMES[it.name]) : it.name);
 function renderFolder(f) {
   const s = FOLDER_SIZES[f.size] || FOLDER_SIZES.m;
-  const lab = h('div', {class: 'label', spellcheck: 'false', text: f.name});
+  const lab = h('div', {class: 'label', spellcheck: 'false', text: displayName(f)});
   lab.addEventListener('input', () => {
     f.name = lab.innerText.replace(/\n/g, ' ').slice(0, LIMITS.nameLen); app.touch();
   });
@@ -517,7 +519,7 @@ function renderFolder(f) {
   });
   attachDedupe(lab);
   // Renk değeri doğrulanmış bir #rrggbb'dir (state.js), SVG'ye güvenle yazılabilir
-  const icon = h('div', {class: 'icon', html: folderSVG(/^#[0-9a-f]{3,8}$/i.test(f.color) ? f.color : FOLDER_COLORS[0])});
+  const icon = h('div', {class: 'icon' + (f.st === 'chalk' ? ' chalk' : ''), html: folderSVG(f.st || 'paper', /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : FOLDER_COLORS[0], app.bg.theme().light)});
   return h('div', {class: 'item folder' + (f.fid ? '' : ' broken')}, h('div', {class: 'body', vars: {'--s': s + 'px'}}, icon, lab));
 }
 
@@ -822,6 +824,8 @@ function openCtx(el, it) {
         it.fid = res.id; if (!oldName || oldName === 'Klasör' || oldName === 'Folder' || oldName === (res.prevName || '')) it.name = res.name;
         rerender(it); hist().commit(b); app.touch();
       }));
+      menu.append(U.title(T('Simge')), U.seg([['paper', T('Kâğıt')], ['chalk', T('Tebeşir')], ['kraft', T('Kraft')]], it.st || 'paper',
+        v => change(it, () => { if (v === 'paper') delete it.st; else it.st = v; })));
       menu.append(U.title(T('Renk')), U.swatchRow(FOLDER_COLORS, it.color, c => change(it, () => { it.color = c; })));
     }
     menu.append(U.title(T('Boyut')), U.seg([['s', T('Küçük')], ['m', T('Orta')], ['l', T('Büyük')]], it.size, v => change(it, () => {

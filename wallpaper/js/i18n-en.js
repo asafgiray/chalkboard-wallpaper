@@ -278,5 +278,21 @@ export const EN = {
   'Tahtalarda ara': 'Search your boards',
   'Not, liste, kısayol, çerçeve…': 'Notes, lists, shortcuts, frames…',
   'En az 2 harf yaz. Tüm tahtalarda aranır.': 'Type at least 2 letters. All boards are searched.',
-  'Bulunamadı.': 'No results.'
+  'Bulunamadı.': 'No results.',
+  // 4.2: kişiselleştirme / personalisation
+  'Simge': 'Icon',
+  'Kâğıt': 'Paper',
+  'Kraft': 'Kraft',
+  'Çizgi stili': 'Line style',
+  'Kesintisiz': 'Solid',
+  'Kesikli': 'Dashed',
+  'Simge boyutu': 'Icon size',
+  'Klasör simgesi': 'Folder icon',
+  'Sıralama': 'Sort by',
+  'Ad': 'Name',
+  'Yazı': 'Lettering',
+  'Sade': 'Plain',
+  'Fotoğraf': 'Photo',
+  'Bant': 'Tape',
+  'Yok': 'None'
 };
