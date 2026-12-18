@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="#english"><b>🇬🇧 English</b></a> &nbsp;·&nbsp; <a href="#turkce"><b>🇹🇷 Türkçe</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/asafgiray/chalkboard-wallpaper/raw/main/dist/ChalkboardWallpaper-Setup.zip"><b>⬇️ Download / İndir</b></a>
+  <a href="https://github.com/asafgiray/chalkboard-wallpaper/releases/latest/download/ChalkboardWallpaper-Setup.zip"><b>⬇️ Download / İndir</b></a>
 </p>
 
 ![Chalkboard Wallpaper](docs/preview.jpg)
@@ -49,7 +49,7 @@ Write and draw right on your desktop, stick notes and to-do lists, connect them 
 
 ### Install (about 2 minutes)
 
-1. **[Download ChalkboardWallpaper-Setup.zip](https://github.com/asafgiray/chalkboard-wallpaper/raw/main/dist/ChalkboardWallpaper-Setup.zip)**, then right-click it and choose **Extract All**.
+1. **[Download ChalkboardWallpaper-Setup.zip](https://github.com/asafgiray/chalkboard-wallpaper/releases/latest/download/ChalkboardWallpaper-Setup.zip)**, then right-click it and choose **Extract All**.
 2. In the extracted folder, double-click **`Kurulum - Setup`**.
    If Windows asks *"Do you want to run this file?"*, click **Run**. If it shows *"Windows protected your PC"*, click **More info → Run anyway**.
 3. Answer a few **Yes / No** questions. That's it.
@@ -176,7 +176,7 @@ Masaüstüne doğrudan yaz ve çiz, yapışkan notlar ve yapılacaklar listeleri
 
 ### Kurulum (yaklaşık 2 dakika)
 
-1. **[ChalkboardWallpaper-Setup.zip dosyasını indir](https://github.com/asafgiray/chalkboard-wallpaper/raw/main/dist/ChalkboardWallpaper-Setup.zip)**, sonra üzerine sağ tıklayıp **Tümünü ayıkla**'yı seç.
+1. **[ChalkboardWallpaper-Setup.zip dosyasını indir](https://github.com/asafgiray/chalkboard-wallpaper/releases/latest/download/ChalkboardWallpaper-Setup.zip)**, sonra üzerine sağ tıklayıp **Tümünü ayıkla**'yı seç.
 2. Çıkan klasörde **`Kurulum - Setup`** dosyasına çift tıkla.
    Windows *"Bu dosyayı çalıştırmak istiyor musunuz?"* diye sorarsa **Çalıştır**'a, *"Windows bilgisayarınızı korudu"* derse **Ek bilgi → Yine de çalıştır**'a tıkla.
 3. Birkaç **Evet / Hayır** sorusunu yanıtla. Bu kadar.
