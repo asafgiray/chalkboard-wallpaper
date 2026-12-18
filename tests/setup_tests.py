@@ -12,7 +12,7 @@ import json, os, pathlib, shutil, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SETUP = ROOT / "setup" / "setup.ps1"
 PWSH = os.environ.get("PWSH") or shutil.which("pwsh")
-TMP = pathlib.Path(tempfile.mkdtemp(prefix="chalkboard-setup-"))
+TMP = pathlib.Path(tempfile.mkdtemp(prefix="chalkboard-setup-")).resolve()   # Windows: kısa (8.3) adları aç
 results = []
 
 def ok(name, cond, info=""):
