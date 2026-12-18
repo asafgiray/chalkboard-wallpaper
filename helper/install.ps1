@@ -3,6 +3,8 @@
 #   1) ChalkboardHelper.ps1 dosyasını %LOCALAPPDATA%\ChalkboardWallpaper klasörüne kopyalar
 #   2) Başlangıç klasörüne "Chalkboard Wallpaper Helper" kısayolunu koyar (Windows açılınca başlar)
 #   3) Duvar kâğıdı eşleşmesini sıfırlar ve yardımcıyı şimdi başlatır
+# Genelde "Kurulum - Setup.cmd" çağırır; tek başına da çalışır.
+param([switch]$FromSetup)
 $ErrorActionPreference = 'Stop'
 $tr = ((Get-UICulture).TwoLetterISOLanguageName -eq 'tr')
 function Say([string]$t, [string]$e, [string]$color = '') {
@@ -56,6 +58,7 @@ try {
     Write-Host "  $dst\helper.log"
     Say '  (Eski surum hala calisiyor olabilir: bilgisayari yeniden baslatip tekrar deneyin.)' '  (An older copy may still be running: restart your PC and try again.)'
 }
+if ($FromSetup) { return }
 Write-Host ''
 Say "  Kurulum klasoru  : $dst" "  Install folder : $dst"
 Say "  Otomatik baslatma: $lnkPath" "  Starts with Windows: $lnkPath"

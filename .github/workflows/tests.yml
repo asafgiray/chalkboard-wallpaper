@@ -1,0 +1,79 @@
+# Her commit ve pull request'te tüm testleri çalıştırır.
+#   linux   : 4 test paketi (ana, stres, saldırı, kurulum) - Chrome + PowerShell 7
+#   windows : gerçek Windows PowerShell 5.1, gerçek DPAPI şifreleme, kurulum betikleri
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions: read-all
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux - all suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0            # güncelleme testi eski bir sürümün dosyasını git geçmişinden okur
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install test dependencies (hash-pinned)
+        run: python -m pip install --require-hashes -r tests/requirements.txt
+      - name: Tools
+        run: |
+          google-chrome --version
+          pwsh --version
+      - name: Main suite
+        run: python tests/run_tests.py
+        env: { CHROME: /usr/bin/google-chrome, PWSH: pwsh }
+      - name: Stress suite
+        if: ${{ !cancelled() }}
+        run: python tests/stress_tests.py
+        env: { CHROME: /usr/bin/google-chrome, PWSH: pwsh }
+      - name: Attack suite
+        if: ${{ !cancelled() }}
+        run: python tests/attack_tests.py
+        env: { CHROME: /usr/bin/google-chrome, PWSH: pwsh }
+      - name: Setup suite
+        if: ${{ !cancelled() }}
+        run: python tests/setup_tests.py
+        env: { PWSH: pwsh }
+      - name: Dist zips are up to date
+        if: ${{ !cancelled() }}
+        run: python tools/build_dist.py --check
+      - name: Upload screenshots on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-screenshots
+          path: /tmp/chalkboard-*
+          retention-days: 7
+
+  windows:
+    name: Windows - PowerShell 5.1 + DPAPI
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Helper, encryption, install scripts
+        run: python tests/windows_smoke.py
+        env: { PYTHONUTF8: '1' }
+      - name: Setup script on Windows PowerShell 5.1
+        if: ${{ !cancelled() }}
+        run: python tests/setup_tests.py
+        env: { PWSH: powershell.exe, PYTHONUTF8: '1' }

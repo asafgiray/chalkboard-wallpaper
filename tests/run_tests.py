@@ -866,6 +866,20 @@ async def main():
                 st = hreq(f"/board/{bid}", origin=PAGE)[0]
                 ok("25.7 anahtar yoksa şifreli dosya sızmıyor, yardımcı ayakta kalıyor", st != 200 and urllib.request.urlopen("http://127.0.0.1:51777/ping", timeout=3).status == 200, st)
                 stop_helper()
+            # ============ 26. Klavye girişi kapalı ipucu ============
+            c, pg = await newpage()
+            await pick(pg, "note"); await close_menu(pg); await pg.mouse.click(800, 450)
+            await pg.wait_for_timeout(8700)
+            t1 = await pg.locator("#toast").inner_text()
+            await pg.mouse.click(1500, 880); await pg.mouse.click(800, 470); await pg.wait_for_timeout(8700)
+            t2 = await pg.evaluate("localStorage.getItem('cb-kbhint')")
+            await c.close()
+            c, pg = await newpage()
+            await pick(pg, "note"); await close_menu(pg); await pg.mouse.click(800, 450); await pg.keyboard.type("abc")
+            await pg.wait_for_timeout(8700)
+            t3 = await pg.locator("#toast").inner_text()
+            await c.close()
+            ok("26.1 not açılıp hiç tuş gelmezse bir kez 'klavye girişi' ipucu çıkıyor; yazınca çıkmıyor", "klavye girişi" in t1 and t2 == "1" and "klavye girişi" not in t3, (t1, t3))
             ok("25.8 test boyunca hiçbir sayfada CSP ihlali yok (katı stil politikası)", not CSP_VIOLATIONS, CSP_VIOLATIONS[:3])
 
             # ============ 15. Kalıcılık (tarayıcı deposu) ============

@@ -193,6 +193,7 @@ export const EN = {
   'Eşleşme hatası: Kurulum - Setup.cmd dosyasını yeniden çalıştır.': 'Pairing error: run Kurulum - Setup.cmd again.',
   'Eski sürüm ({v}): Kurulum - Setup.cmd dosyasını yeniden çalıştırarak güncelle.': 'Old version ({v}): run Kurulum - Setup.cmd again to update.',
   'Bağlı (sürüm {v})': 'Connected (version {v})',
+  'Yazamıyor musun? Lively\'de klavye girişi kapalı olabilir: Lively > Ayarlar > Duvar Kâğıdı > Giriş > Klavye. (Kurulum - Setup.cmd bunu kendisi açar.)': 'Can\'t type? Keyboard input may be off in Lively: Lively > Settings > Wallpaper > Input > Keyboard. (Kurulum - Setup.cmd turns it on for you.)',
   'diskte şifreli': 'encrypted on disk',
   'kilit ekranı açık': 'lock screen on',
   'Bağlı değil. Kalıcı kayıt, klasörler, yedek ve kilit ekranı için Kurulum - Setup.cmd': 'Not connected. For reliable saving, folders, backups and the lock screen: Kurulum - Setup.cmd',

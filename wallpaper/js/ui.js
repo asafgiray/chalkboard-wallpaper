@@ -35,6 +35,7 @@ export function init() {
     // Not: Ctrl+Z bilerek yok. Lively tuşları masaüstüne de iletir; orada Ctrl+Z dosya işlemini geri alır.
     if (e.key === 'Escape') { closeCtx(); releaseTool(); }
   });
+  keyboardHint();
   fileInput = h('input', {type: 'file', accept: 'image/gif,image/webp,image/png', hidden: true});
   backupInput = h('input', {type: 'file', accept: '.chalkboard,.json,application/json', hidden: true});
   document.body.append(fileInput, backupInput);
@@ -464,6 +465,24 @@ async function doExport() {
     const r = await app.store.backup.exportPNG();
     toast(r.where === 'docs' ? T('Kaydedildi: Belgeler\\Chalkboard\\{x}', {x: r.name}) : T('İndirildi: {x}', {x: r.name}));
   } catch (_) { toast(T('Kaydedilemedi.')); }
+}
+
+// Lively'de "klavye girişi" kapalıysa notlara yazılamaz ve sayfa hiç tuş almaz.
+// Bir yazı alanı açılıp 8 sn boyunca hiç tuş gelmezse bir kez nasıl açılacağını söyle.
+function keyboardHint() {
+  let keys = false, timer = 0;
+  addEventListener('keydown', () => { keys = true; clearTimeout(timer); }, true);
+  document.addEventListener('focusin', e => {
+    const t = e.target;
+    if (keys || !t || !(t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    try { if (localStorage.getItem('cb-kbhint')) return; } catch (_) {}
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (keys || document.activeElement !== t) return;
+      try { localStorage.setItem('cb-kbhint', '1'); } catch (_) {}
+      toast(T('Yazamıyor musun? Lively\'de klavye girişi kapalı olabilir: Lively > Ayarlar > Duvar Kâğıdı > Giriş > Klavye. (Kurulum - Setup.cmd bunu kendisi açar.)'), {ms: 14000});
+    }, 8000);
+  });
 }
 
 export function refreshStatus() {

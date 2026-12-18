@@ -19,11 +19,13 @@
   * Host başlığı denetlenir (DNS rebinding saldırısına karşı).
   * Tarayıcıdan gelen istek yalnız Lively'nin yerel sayfasından (https://<...>.localhost) kabul edilir
     ve ilk bağlanan sayfayla eşleşilir; başka bir web sitesi ya da başka bir duvar kâğıdı bağlanamaz.
-    Eşleşmeyi sıfırlamak için install.cmd'yi yeniden çalıştır.
+    Eşleşmeyi sıfırlamak için "Kurulum - Setup.cmd"yi (ya da helper\install.cmd) yeniden çalıştır.
+  * Eşleşen sayfa her açılışta değişen gizli bir oturum anahtarı alır; anahtarsız istek reddedilir.
+  * Tahtalar diskte Windows'un kullanıcıya özel şifrelemesiyle (DPAPI) saklanır.
   * Her istek için boyut sınırı vardır.
 
   Windows PowerShell 5.1 ile çalışır (powershell.exe).
-  Kapatmak için: helper\uninstall.cmd
+  Kapatmak için: "Kaldir - Uninstall.cmd" (ya da helper\uninstall.cmd)
 #>
 $ErrorActionPreference = 'Stop'
 $HelperVersion = 5
