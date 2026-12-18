@@ -1,4 +1,4 @@
-# "v4.1.0" gibi bir etiket gönderilince: testler, zip'ler ve GitHub Release
+# "v4.1.0" gibi bir etiket gönderilince: zip'ler, imzalı köken kaydı (SLSA provenance) ve GitHub Release
 name: Release
 
 on:
@@ -12,7 +12,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: write          # yalnız bu iş: sürüm sayfası oluşturup dosya ekler
+      contents: write          # sürüm sayfası oluşturup dosya ekler
+      id-token: write          # Sigstore ile imzalı köken kaydı
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,10 +26,32 @@ jobs:
         run: |
           python tools/build_dist.py --check
           python tools/build_dist.py
+      - name: Version matches the tag
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "APP_VERSION = '$v'" wallpaper/js/config.js || { echo "::error::config.js version != tag $v"; exit 1; }
+          grep -q "\"AppVersion\": \"$v.0\"" wallpaper/LivelyInfo.json || { echo "::error::LivelyInfo.json version != tag $v"; exit 1; }
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## "v" " {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "::error::CHANGELOG.md has no section for $v"; exit 1; }
+          printf '\n---\n**SHA-256**\n```\n%s\n```\nVerify provenance / köken doğrulama: `gh attestation verify ChalkboardWallpaper-Setup.zip -R %s`\n' "$(cat dist/SHA256SUMS.txt)" "$GITHUB_REPOSITORY" >> notes.md
+      - name: Provenance (SLSA, signed with Sigstore)
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/ChalkboardWallpaper-Setup.zip
+            dist/ChalkboardWallpaper.zip
+      - name: Collect provenance bundle
+        run: cp "${{ steps.attest.outputs.bundle-path }}" dist/ChalkboardWallpaper.intoto.jsonl
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
+          name: Chalkboard Wallpaper ${{ github.ref_name }}
+          body_path: notes.md
           files: |
             dist/ChalkboardWallpaper-Setup.zip
             dist/ChalkboardWallpaper.zip
             dist/SHA256SUMS.txt
-          generate_release_notes: true
+            dist/ChalkboardWallpaper.intoto.jsonl
