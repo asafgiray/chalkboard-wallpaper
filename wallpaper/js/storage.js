@@ -7,9 +7,10 @@
 // Her tahtada "updated" zamanı vardır; iki kopya ayrışınca yenisi kazanır.
 import {app} from './app.js';
 import {HELPER, HELPER_MIN_VERSION, LIMITS, APP_VERSION} from './config.js';
-import {fetchT, debounce} from './util.js';
+import {fetchT, debounce, uid, canvas} from './util.js';
 import {sanitizeBoard, serializeBoard, sanitizeIndex, serializeIndex, cleanSettings, newBoard, newBoardId,
         parseBackup, pngFromBase64} from './state.js';
+import {pngSize, pngSafe} from './util.js';
 import {T, setSystemLang} from './i18n.js';
 
 /* ---------------- IndexedDB ---------------- */
@@ -56,6 +57,7 @@ async function call(path, opts = {}, ms = 4000, retried = false) {
 const post = (path, body, ms) => call(path, {method: 'POST', headers: {'Content-Type': 'text/plain'}, body}, ms);
 const postJSON = (path, obj, ms) => post(path, JSON.stringify(obj), ms);
 const v4 = () => H.ok && H.paired && H.version >= HELPER_MIN_VERSION;
+const v6 = () => H.ok && H.paired && H.version >= 6;
 
 async function ping() {
   const j = await (await call('/ping', {}, 2500)).json();
@@ -188,6 +190,7 @@ export async function flush() {
 async function applyBoard(meta, inkSrc, id) {
   const keepTool = app.S ? app.S.tool : null;
   const wasLight = app.S ? app.bg.theme().light : null;
+  app.select && app.select.clear();
   const dpr = Math.max(1, window.devicePixelRatio || 1);
   const S = (meta && sanitizeBoard({...meta, id}, innerWidth, innerHeight, dpr)) || newBoard(innerWidth, innerHeight, dpr, '', id);
   const e = entry(id);
@@ -503,11 +506,15 @@ const toBase64 = blob => new Promise((res, rej) => {
 async function buildBackupLocally() {
   await flush();
   const out = {format: 'chalkboard-backup', version: 1, app: APP_VERSION, created: new Date().toISOString(), index: serializeIndex(IX), boards: []};
+  const imgIds = new Set();
   for (const b of IX.boards) {
     let rec = b.id === app.S.id ? {meta: serializeBoard(app.S), ink: await app.ink.getBlob()} : await idbGet('board:' + b.id);
     if (!rec || !rec.meta) continue;
+    for (const it of (rec.meta.items || [])) if (it && it.type === 'image' && /^[a-f0-9]{16}$/.test(it.src || '')) imgIds.add(it.src);
     out.boards.push({id: b.id, state: rec.meta, ink: rec.ink instanceof Blob ? await toBase64(rec.ink) : ''});
   }
+  out.images = {};
+  for (const id of imgIds) { const bl = await imageBlob(id); if (bl) out.images[id] = await toBase64(bl); }
   return new Blob([JSON.stringify(out)], {type: 'application/json'});
 }
 
@@ -559,6 +566,11 @@ export const backup = {
         await writeBoard(serializeBoard({...state, name: b.name}), blob);
         pushedInk.delete(b.id);
       }
+      for (const [id, b64] of Object.entries(parsed.images || {})) {
+        const blob = imageFromBase64(b64); if (!blob) continue;
+        await idb.set('img:' + id, blob).catch(() => {});
+        if (v6()) { try { await post('/image/' + id, blob, 30000); } catch (_) {} }
+      }
       IX = parsed.index; IX.updated = now;
       app.applySettings && app.applySettings();
       await loadActive();
@@ -602,16 +614,125 @@ export const getGif = () => idb.get('gif').catch(() => null);
 export const putGif = b => idb.set('gif', b);
 export const delGif = () => idb.del('gif').catch(() => {});
 
-/* ---------------- Klasörler ve dosya seçici (yardımcı program) ---------------- */
+/* ---------------- Klasörler, kısayollar, masaüstü, bağlantılar (yardımcı program) ---------------- */
 export const helperApi = {
   async folders() { return (await call('/folders')).json(); },
   async pickFolder() { const r = await post('/folders/pick', '{}', 5 * 60000); return r.json(); },
   async openFolder(fid) { const r = await postJSON('/folders/open', {id: fid}); return r.ok; },
-  async pickMedia() { const r = await post('/media/pick', '{}', 5 * 60000); return r.json(); }
+  async pickMedia() { const r = await post('/media/pick', '{}', 5 * 60000); return r.json(); },
+  async pickShortcut() { const r = await post('/shortcut/pick', '{}', 5 * 60000); return r.json(); },
+  async openShortcut(id) { const r = await postJSON('/shortcut/open', {id}); return r.ok; },
+  async desktop(rev) { return getJSON('/desktop' + (rev ? '?rev=' + encodeURIComponent(rev) : ''), 8000); },
+  async openDesktop(id) { const r = await postJSON('/desktop/open', {id}); return r.ok; },
+  async openUrl(url) { const r = await postJSON('/link/open', {url}); return r.ok; },
+  // Seçilen resmin baytları (sayfa küçültüp kaydeder). Dönüş: {bytes} | {cancel} | {error}
+  async pickImage() {
+    const r = await post('/image/pick', '{}', 5 * 60000);
+    if (r.status !== 200) return {error: 'read'};
+    const ct = r.headers.get('content-type') || '';
+    if (ct.startsWith('application/json')) return r.json();
+    return {bytes: new Uint8Array(await r.arrayBuffer())};
+  }
 };
+
+/* ---------------- Resimler ---------------- */
+// Tahtadaki resimler küçültülür (uzun kenar en fazla 1600 px) ve hem tarayıcı deposunda hem
+// yardımcı programda (diskte şifreli) saklanır. Yedek dosyasına da eklenir.
+function sniff(u8) {
+  if (u8.length < 12) return null;
+  if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47) return 'image/png';
+  if (u8[0] === 0xFF && u8[1] === 0xD8 && u8[2] === 0xFF) return 'image/jpeg';
+  if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46) return 'image/gif';
+  if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) return 'image/webp';
+  return null;
+}
+function imageFromBase64(b64) {
+  if (typeof b64 !== 'string' || b64.length > 40e6 || !/^[A-Za-z0-9+/=]+$/.test(b64.slice(0, 64))) return null;
+  try {
+    const bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const t = sniff(u8);
+    if (t !== 'image/png' && t !== 'image/jpeg') return null;
+    if (t === 'image/png' && !pngSafe(pngSize(u8))) return null;
+    return new Blob([u8], {type: t});
+  } catch (_) { return null; }
+}
+async function imageBlob(id) {
+  const b = await idbGet('img:' + id);
+  if (b instanceof Blob) return b;
+  if (!v6()) return null;
+  try {
+    const r = await call('/image/' + id, {}, 20000);
+    if (r.status !== 200) return null;
+    const bl = await r.blob();
+    const head = new Uint8Array(await bl.slice(0, 12).arrayBuffer()), t = sniff(head);
+    if (t !== 'image/png' && t !== 'image/jpeg') return null;
+    const typed = new Blob([bl], {type: t});
+    idb.set('img:' + id, typed).catch(() => {});
+    return typed;
+  } catch (_) { return null; }
+}
+export const images = {
+  async add(bytes) {
+    const type = sniff(bytes); if (!type) return {error: 'type'};
+    let bmp;
+    try { bmp = await createImageBitmap(new Blob([bytes], {type})); } catch (_) { return {error: 'type'}; }
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width * k)), hh = Math.max(1, Math.round(bmp.height * k));
+    const c = canvas(w, hh), x = c.getContext('2d');
+    x.drawImage(bmp, 0, 0, w, hh); bmp.close();
+    let alpha = false;
+    if (type !== 'image/jpeg') {
+      const d = x.getImageData(0, 0, w, hh).data;
+      for (let i = 3; i < d.length; i += 16) if (d[i] < 250) { alpha = true; break; }
+    }
+    const out = await new Promise(res => c.toBlob(res, alpha ? 'image/png' : 'image/jpeg', 0.88));
+    c.width = c.height = 0;
+    if (!out) return {error: 'encode'};
+    const id = uid();
+    await idb.set('img:' + id, out).catch(() => {});
+    if (v6()) { try { await post('/image/' + id, out, 30000); } catch (_) {} }
+    return {id, ar: hh / w};
+  },
+  async url(id) {
+    if (!/^[a-f0-9]{16}$/.test(id || '')) return null;
+    const b = await imageBlob(id);
+    return b ? URL.createObjectURL(b) : null;
+  }
+};
+
+/* ---------------- Tahtalarda arama ---------------- */
+const norm = s => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+function itemTexts(it) {
+  if (!it || typeof it !== 'object') return [];
+  const t = [];
+  if (it.type === 'note') { t.push(it.title, it.text); if (Array.isArray(it.list)) for (const r of it.list) t.push(r && r.t); }
+  else if (it.type === 'folder' || it.type === 'shortcut') t.push(it.name);
+  else if (it.type === 'group' || it.type === 'desk') t.push(it.title);
+  return t.filter(x => typeof x === 'string' && x);
+}
+export async function search(q) {
+  const nq = norm(q).trim(); if (nq.length < 2) return [];
+  const out = [];
+  for (const b of IX.boards) {
+    let items;
+    if (b.id === app.S.id) items = app.S.items;
+    else {
+      const rec = await readBest(b.id).catch(() => null);
+      const meta = rec && rec.meta && sanitizeBoard({...rec.meta, id: b.id}, innerWidth, innerHeight, 1);
+      items = meta ? meta.items : [];
+    }
+    for (const it of items) for (const t of itemTexts(it)) {
+      const line = t.replace(/\s+/g, ' '), i = norm(line).indexOf(nq);
+      if (i >= 0) { out.push({board: b.id, boardName: b.name, id: it.id, type: it.type, text: line, at: i, len: nq.length}); break; }
+    }
+    if (out.length >= 60) break;
+  }
+  return out.slice(0, 60);
+}
 
 export function init() {
   app.touch = touch;
   app.touchIndex = () => touchIndex();
-  app.store = {load, flush, index, boards, backup, getGif, putGif, delGif, helperApi, connected: v4};
+  app.store = {load, flush, index, boards, backup, getGif, putGif, delGif, helperApi, connected: v4, images, search,
+               snapshotSoon: () => sendSnapshot()};
 }

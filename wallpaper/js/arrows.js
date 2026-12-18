@@ -19,13 +19,13 @@ let frame = false;
 export function init() {
   svg = $('#arrows');
   liveSvg = $('#arrows-live');
-  app.arrows = {renderAll, updateFor, removeFor, beginAt, drawTo, geometry, live};
+  app.arrows = {renderAll, updateFor, removeFor, beginAt, drawTo, geometry, live, repaint: a => paint(a)};
 }
 
 /* ---------------- Geometri ---------------- */
 function end(e) {
   if (e.item) {
-    const it = app.items.find(e.item); if (!it) return null;
+    const it = app.items.find(e.item); if (!it || app.items.hidden(e.item)) return null;
     const b = app.items.box(it);
     return {box: b, c: {x: b.x + b.w / 2, y: b.y + b.h / 2}};
   }

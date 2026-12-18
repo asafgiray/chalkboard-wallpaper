@@ -60,6 +60,36 @@ body[data-tool="shape"] .arrow .hit,body[data-tool="note"] .arrow .hit,body[data
 .note-title:empty::before{content:attr(data-ph);opacity:0}
 .note.editing .note-title:empty::before,.note:hover .note-title:empty::before{opacity:.3}
 .note-text:empty::before{content:attr(data-ph);opacity:.35}
+/* Biçimli metin */
+.note.fs-s .body{--fs:.82}
+.note.fs-l .body{--fs:1.28}
+.note .note-text{font-size:calc(var(--w)*.1*var(--fs,1))}
+.note .li-text{font-size:calc(var(--w)*.092*var(--fs,1))}
+.blk{min-height:1.25em}
+.blk.k-h{font-weight:700;font-size:1.32em;line-height:1.12;margin:.08em 0 .12em}
+.blk.k-li{position:relative;padding-left:.95em}
+.blk.k-li::before{content:"•";position:absolute;left:.18em;top:0}
+.r.f-b{font-weight:700}
+.r.f-i{font-style:italic}
+.r.f-s{text-decoration:line-through;text-decoration-thickness:.08em}
+.r.f-m{background:linear-gradient(transparent 48%,rgba(255,212,0,.82) 48%,rgba(255,212,0,.82) 92%,transparent 92%);border-radius:2px}
+.hl-alt .r.f-m{background:linear-gradient(transparent 48%,rgba(255,110,160,.5) 48%,rgba(255,110,160,.5) 92%,transparent 92%)}
+.r.f-s.f-m{text-decoration:line-through}
+.lnk{color:#1d4fc4;text-decoration:underline;text-decoration-thickness:.06em;text-underline-offset:.12em;cursor:pointer}
+.note .lnk:hover{color:#0b3aa8}
+.note.editing .note-text[contenteditable="true"]{user-select:text;-webkit-user-select:text;cursor:text}
+#fmtbar{position:fixed;left:0;top:0;z-index:100001;display:flex;gap:3px;padding:5px;border-radius:12px;animation:pop .12s ease-out}
+#fmtbar[hidden]{display:none}
+#fmtbar .fb{width:34px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--ui-text);display:grid;place-items:center;cursor:pointer;padding:0;
+  font:600 15px Georgia,"Times New Roman",serif}
+#fmtbar .fb:hover{background:rgba(255,255,255,.08)}
+#fmtbar .fb.on{background:var(--accent);color:#141414}
+#fmtbar .fb svg{width:18px;height:18px}
+#fmtbar .fb-b{font-weight:800}
+#fmtbar .fb-i{font-style:italic}
+#fmtbar .fb-s{text-decoration:line-through}
+#fmtbar .fb-h{font-family:"Segoe UI",system-ui,sans-serif;font-weight:800}
+.link-url{font-size:12px;line-height:1.35;color:#9fc0ff;word-break:break-all;background:rgba(255,255,255,.05);padding:7px 9px;border-radius:8px}
 /* Yapılacaklar listesi */
 .note-list{flex:1;display:flex;flex-direction:column;gap:calc(var(--w)*.012);padding:calc(var(--w)*.045) calc(var(--w)*.07) calc(var(--w)*.07)}
 .li{display:flex;align-items:flex-start;gap:calc(var(--w)*.04)}
@@ -127,7 +157,7 @@ body[data-tool="shape"] .arrow .hit,body[data-tool="note"] .arrow .hit,body[data
 .tools button.on{color:#141414;background:var(--accent)}
 svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 button svg{width:21px;height:21px}
-.sub{width:100%;min-width:302px;max-width:380px;margin-top:7px;padding:10px 3px 3px;border-top:1px solid var(--ui-line);display:flex;flex-direction:column;gap:10px}
+.sub{width:100%;min-width:302px;max-width:520px;margin-top:7px;padding:10px 3px 3px;border-top:1px solid var(--ui-line);display:flex;flex-direction:column;gap:10px}
 .sub[hidden]{display:none}
 .sub.settings{max-height:calc(100vh - 110px);overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
 .sub-title{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--ui-dim)}
@@ -234,3 +264,132 @@ input[type=range]{flex:1;accent-color:var(--accent)}
 @keyframes toast{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- 4.2: Kement ---------- */
+#lasso{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.lasso-path{fill:rgba(255,255,255,.06);stroke:#f1eee6;stroke-width:2;stroke-dasharray:7 6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.light .lasso-path{fill:rgba(0,0,0,.04);stroke:#2b2b2b}
+.sel-outline{fill:rgba(120,180,255,.07);stroke:#8fc0ff;stroke-width:2;stroke-dasharray:8 6;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.light .sel-outline{stroke:#1e6fd9}
+#selbox{position:absolute;left:0;top:0;cursor:move;touch-action:none;z-index:9000000}
+#selbox[hidden]{display:none}
+#selbox.dragging{cursor:grabbing}
+.lift{position:absolute;pointer-events:none;z-index:1}
+.item.selected .body{filter:drop-shadow(0 0 5px rgba(143,192,255,.95)) drop-shadow(0 0 1px rgba(143,192,255,.95))}
+body[data-tool="select"] .item,body[data-tool="select"] .item *{pointer-events:none!important}
+body[data-tool="select"] .arrow .hit{pointer-events:none}
+body[data-tool="select"] #surface{cursor:crosshair}
+#selbar{position:fixed;left:0;top:0;z-index:100001;display:flex;align-items:center;gap:5px;padding:6px;border-radius:13px;animation:pop .12s ease-out}
+#selbar[hidden]{display:none}
+#selbar .sel-info{font:500 12px "Segoe UI",system-ui,sans-serif;color:var(--ui-dim);padding:0 6px 0 4px;white-space:nowrap}
+#selbar .txt{padding:6px 9px}
+/* Bulunan öğe */
+.item.found .body{animation:found 2.2s ease-out}
+@keyframes found{0%,30%,60%{filter:drop-shadow(0 0 0 rgba(255,214,60,0))}15%,45%,75%{filter:drop-shadow(0 0 14px rgba(255,214,60,1)) drop-shadow(0 0 4px rgba(255,214,60,1))}100%{filter:none}}
+/* Katlanmış çerçevenin içindekiler */
+.item.in-folded{display:none}
+
+/* ---------- 4.2: Ekle paneli ---------- */
+.add-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.add-item{display:flex;align-items:center;gap:9px;text-align:left;border:0;border-radius:11px;background:rgba(255,255,255,.06);color:var(--ui-text);padding:9px 10px;cursor:pointer}
+.add-item:hover{background:rgba(255,255,255,.11)}
+.add-item .ai-ic{width:30px;height:30px;flex:none;border-radius:9px;background:rgba(255,255,255,.08);display:grid;place-items:center}
+.add-item .ai-ic svg{width:18px;height:18px}
+.add-item .ai-tx{display:flex;flex-direction:column;min-width:0}
+.add-item b{font:600 12.5px "Segoe UI",system-ui,sans-serif}
+.add-item small{font:400 11px "Segoe UI",system-ui,sans-serif;color:var(--ui-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Arama */
+#search.on{background:var(--accent);color:#141414}
+.search-input{width:100%;border:0;outline:none;border-radius:10px;padding:9px 11px;background:rgba(0,0,0,.35);color:#fff;font:500 13.5px "Segoe UI",system-ui,sans-serif;
+  user-select:text;-webkit-user-select:text}
+.search-results{display:flex;flex-direction:column;gap:3px;max-height:min(56vh,460px);overflow-y:auto;overscroll-behavior:contain}
+.sres{display:flex;align-items:flex-start;gap:9px;border:0;background:rgba(255,255,255,.04);color:var(--ui-text);border-radius:9px;padding:8px 9px;text-align:left;cursor:pointer}
+.sres:hover{background:rgba(255,255,255,.1)}
+.sres .sr-ic{flex:none;color:var(--ui-dim);margin-top:1px}
+.sres .sr-ic svg{width:16px;height:16px}
+.sres .sr-tx{display:flex;flex-direction:column;gap:2px;min-width:0;font:400 12.5px/1.35 "Segoe UI",system-ui,sans-serif}
+.sres .sr-snip{word-break:break-word}
+.sres b{color:#ffe873;font-weight:700}
+.sres small{color:var(--ui-dim);font-size:11px}
+
+/* ---------- 4.2: Tebeşir çerçeve ve masaüstü alanı ---------- */
+.item.frame,.item.frame .body{pointer-events:none}
+.item.frame .body{position:relative}
+.item.frame .g-frame{position:absolute;left:0;top:0;pointer-events:none;display:block}
+.item.frame.resizing .g-frame{opacity:.35}
+.item.frame.resizing .body{outline:2px dashed rgba(255,255,255,.35);outline-offset:-6px;border-radius:18px}
+.g-head{position:absolute;left:20px;top:0;height:44px;display:flex;align-items:center;gap:6px;padding:0 4px 0 6px;pointer-events:auto;cursor:grab;touch-action:none;max-width:calc(100% - 44px)}
+.item.frame.dragging .g-head{cursor:grabbing}
+.g-title{font-family:var(--hand-font);font-size:24px;font-weight:700;line-height:1;color:#f4f1ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none;
+  text-shadow:0 1px 2px rgba(0,0,0,.35);min-width:12px}
+.light .g-title{color:#2a2722;text-shadow:none}
+.g-title[contenteditable="plaintext-only"],.g-title[contenteditable="true"]{background:rgba(0,0,0,.4);color:#fff;border-radius:7px;padding:2px 6px;user-select:text;-webkit-user-select:text;cursor:text}
+.g-ic{display:grid;place-items:center;color:#f4f1ea;opacity:.9}
+.g-ic svg{width:22px;height:22px}
+.light .g-ic{color:#2a2722}
+.g-count{font:600 12px "Segoe UI",system-ui,sans-serif;color:#141414;background:rgba(244,241,234,.85);border-radius:9px;padding:1px 7px}
+.g-fold{width:26px;height:26px;border:0;border-radius:8px;background:rgba(255,255,255,.08);color:#f4f1ea;display:grid;place-items:center;cursor:pointer;padding:0;opacity:.75}
+.g-fold:hover{opacity:1;background:rgba(255,255,255,.16)}
+.g-fold svg{width:16px;height:16px}
+.light .g-fold{background:rgba(0,0,0,.07);color:#2a2722}
+.g-grip{position:absolute;right:2px;bottom:2px;width:22px;height:22px;pointer-events:auto;cursor:nwse-resize;touch-action:none;opacity:.45;
+  background:linear-gradient(135deg,transparent 52%,rgba(244,241,234,.9) 52%,rgba(244,241,234,.9) 60%,transparent 60%,transparent 70%,rgba(244,241,234,.9) 70%,rgba(244,241,234,.9) 78%,transparent 78%)}
+.light .g-grip{background:linear-gradient(135deg,transparent 52%,rgba(42,39,34,.8) 52%,rgba(42,39,34,.8) 60%,transparent 60%,transparent 70%,rgba(42,39,34,.8) 70%,rgba(42,39,34,.8) 78%,transparent 78%)}
+.g-grip:hover{opacity:1}
+.d-grid{position:absolute;left:12px;top:52px;display:grid;grid-auto-rows:100px;pointer-events:auto}
+.d-ico{width:96px;height:100px;border:0;background:transparent;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px 4px 0;cursor:pointer;color:#f4f1ea}
+.d-ico:hover{background:rgba(255,255,255,.08)}
+.d-ico .ic{width:48px;height:48px;display:grid;place-items:center;flex:none}
+.d-ico .ic img{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.d-name{font:500 12px/1.25 "Segoe UI",system-ui,sans-serif;text-align:center;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  word-break:break-word;text-shadow:0 1px 3px rgba(0,0,0,.85)}
+.light .d-ico{color:#2a2722}
+.light .d-ico:hover{background:rgba(0,0,0,.06)}
+.light .d-name{text-shadow:0 1px 2px rgba(255,255,255,.9)}
+.d-empty{grid-column:1/-1;font:500 13px/1.4 "Segoe UI",system-ui,sans-serif;color:rgba(244,241,234,.7);padding:12px 6px;max-width:420px}
+.light .d-empty{color:rgba(42,39,34,.7)}
+.gi{width:46px;height:46px;border-radius:10px;display:grid;place-items:center}
+.gi svg{width:30px;height:30px}
+.gi-folder{color:#e9c46a}
+.gi-folder svg{fill:#e9c46a;stroke:#b8932f}
+.gi-app{background:rgba(255,255,255,.12);color:#cfe3ff}
+.gi-file{width:38px;height:46px;border-radius:4px 12px 4px 4px;background:#f4f1ea;color:#555;align-content:end;padding-bottom:7px;font:700 9px "Segoe UI",system-ui,sans-serif;box-shadow:0 2px 4px rgba(0,0,0,.35)}
+
+/* ---------- 4.2: Kısayol ---------- */
+.shortcut .body{width:calc(var(--s) * 1.5);display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px}
+.shortcut .ic{width:var(--s);height:var(--s);display:grid;place-items:center}
+.shortcut .ic img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 5px rgba(0,0,0,.45))}
+.shortcut .ic .gi{width:80%;height:80%}
+.shortcut .label{max-width:100%;font-family:var(--hand-font);font-size:calc(var(--s)*.19);line-height:1.2;color:#f4f1ea;text-align:center;
+  text-shadow:0 1px 3px rgba(0,0,0,.7);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;padding:1px 6px;border-radius:6px;outline:none}
+.light .shortcut .label{color:#2a2722;text-shadow:0 1px 2px rgba(255,255,255,.8)}
+.shortcut .label[contenteditable="plaintext-only"],.shortcut .label[contenteditable="true"]{background:rgba(0,0,0,.45);color:#fff;user-select:text;-webkit-user-select:text;display:block}
+.shortcut.broken .ic{opacity:.55;filter:grayscale(1)}
+
+/* ---------- 4.2: Resim (iğnelenmiş fotoğraf) ---------- */
+.image .body{position:relative;background:#fbfaf6;padding:10px 10px 30px;box-shadow:0 14px 22px -10px rgba(0,0,0,.75),0 2px 5px rgba(0,0,0,.35)}
+.image .ph{display:block;object-fit:cover;background:#ddd8cc}
+.image .ph.missing{background:repeating-linear-gradient(45deg,#e6e1d6 0 10px,#d9d3c6 10px 20px)}
+.image .tape{position:absolute;left:50%;top:-11px;width:92px;height:24px;transform:translateX(-50%) rotate(-3deg);background:rgba(245,236,200,.72);
+  box-shadow:0 1px 2px rgba(0,0,0,.18);z-index:1}
+
+/* ---------- 4.2: Tebeşir saat ---------- */
+.clock .body{width:var(--w);display:flex;flex-direction:column;align-items:center;gap:calc(var(--w)*.01);padding:calc(var(--w)*.03) 0;color:#f4f1ea}
+.light .clock .body{color:#2e2c28}
+.c-time{font-family:var(--hand-font);font-weight:700;font-size:calc(var(--w)*.3);line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums;
+  text-shadow:0 0 1px currentColor,0 0 6px rgba(255,255,255,.12);opacity:.95}
+.c-date{font-family:var(--hand-font);font-size:calc(var(--w)*.083);opacity:.8;white-space:nowrap}
+.light .c-time{text-shadow:none}
+
+/* ---------- 4.2: Günlük takvim yaprağı ---------- */
+.calendar .body{position:relative;width:var(--w);padding-top:calc(var(--w)*.15)}
+.cal-top{position:absolute;left:0;top:0;right:0;height:calc(var(--w)*.2);background:linear-gradient(#d83a35,#b52a26);border-radius:calc(var(--w)*.05) calc(var(--w)*.05) 0 0;
+  box-shadow:0 2px 3px rgba(0,0,0,.3);z-index:3;display:flex;justify-content:space-around;align-items:center}
+.cal-top i{width:calc(var(--w)*.07);height:calc(var(--w)*.07);border-radius:50%;background:#2b1513;box-shadow:inset 0 1px 2px rgba(0,0,0,.6)}
+.cal-page,.cal-stack{background:#fbfaf6;text-align:center;font-family:"Segoe UI",system-ui,sans-serif;color:#2a2722}
+.cal-page{position:relative;z-index:2;padding:calc(var(--w)*.08) 0 calc(var(--w)*.09);box-shadow:0 12px 18px -9px rgba(0,0,0,.7),0 1px 3px rgba(0,0,0,.25);transform-origin:50% 0}
+.cal-page.torn{position:absolute;left:0;right:0;top:calc(var(--w)*.15);z-index:4}
+.cal-stack{position:absolute;left:3px;right:3px;bottom:-4px;height:30%;z-index:1;box-shadow:0 2px 2px rgba(0,0,0,.25)}
+.cal-month{font-weight:700;font-size:calc(var(--w)*.095);letter-spacing:.08em;text-transform:uppercase;color:#b52a26}
+.cal-day{font-weight:800;font-size:calc(var(--w)*.46);line-height:1.02;letter-spacing:-.03em}
+.cal-wd{font-size:calc(var(--w)*.1);font-weight:600;opacity:.75}

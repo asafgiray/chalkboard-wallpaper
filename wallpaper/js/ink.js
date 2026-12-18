@@ -13,7 +13,7 @@
 // - Şekil çizerken önizleme hafif bir SVG'dir; bırakınca bir kez tuvale işlenir.
 import {app} from './app.js';
 import {$, canvas, clamp, pngSize, pngSafe} from './util.js';
-import {LIMITS, MARKER_ALPHA} from './config.js';
+import {LIMITS, MARKER_ALPHA, PALETTES, MENU_TOOLS} from './config.js';
 import * as gesture from './gesture.js';
 
 let ink, ctx, img, surface, ring;
@@ -38,7 +38,7 @@ export function init() {
   surface.addEventListener('pointercancel', onUp);
   surface.addEventListener('pointerleave', () => { ring.style.display = 'none'; });
   app.ink = {setup, resizeWorld, clearAll, getBlob, loadFrom, source: () => ink, markChanged, isDrawing: () => !!(stroke || shape),
-             versionNow: () => version, isEmpty};
+             versionNow: () => version, isEmpty, recolor, mapColor, snapshot, recordFrom, regionOf: region, ctx: () => ctx, R: () => R};
 }
 
 function pickR(W, H, want) {
@@ -233,6 +233,65 @@ export async function clearAll() {
   app.history && app.history.push({kind: 'ink', bytes: before.size, undo: () => drawBlob(before), redo: () => drawBlob(null)});
 }
 
+/* ---------------- Zemine uyan renkler ---------------- */
+// Açık/koyu zemin değişince çizimler okunur kalsın: paletteki her renk karşılığına döner
+// (koyu zeminde beyaz tebeşir -> açık zeminde koyu gri; kırmızı kalem -> zemine uygun kırmızı...).
+// Paletin dışındaki renklerden yalnız çok açık (açık zeminde) ya da çok koyu (koyu zeminde) olanlar değişir.
+const hex = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const pairCache = new Map();
+function pairs(toLight) {
+  const key = toLight ? 'l' : 'd';
+  if (pairCache.has(key)) return pairCache.get(key);
+  const from = PALETTES[toLight ? 'dark' : 'light'], to = PALETTES[toLight ? 'light' : 'dark'], out = [], seen = new Set();
+  for (const k of ['chalk', 'pen', 'marker', 'arrow']) from[k].forEach((c, i) => {
+    const sig = c.toLowerCase(); if (seen.has(sig)) return; seen.add(sig);
+    out.push([hex(c), hex(to[k][i])]);
+  });
+  pairCache.set(key, out);
+  return out;
+}
+// [r,g,b] -> yeni [r,g,b] ya da null (değişmez)
+export function mapColor(r, g, b, toLight) {
+  let best = null, bestD = 52 * 52;
+  for (const [f, t] of pairs(toLight)) {
+    const d = (r - f[0]) ** 2 + (g - f[1]) ** 2 + (b - f[2]) ** 2;
+    if (d < bestD) { bestD = d; best = t; }
+  }
+  if (best) return best;
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255, sat = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+  if (toLight && lum > 0.8 && sat < 0.25) return [58, 58, 58];
+  if (!toLight && lum < 0.2 && sat < 0.25) return [245, 242, 234];
+  return null;
+}
+// Tüm mürekkebi yeniden renklendir (geri alınabilir). Dönüş: değişen piksel var mı
+export function recolor(toLight) {
+  const W = ink.width, H = ink.height; if (!W || !H) return false;
+  showCanvas(); clearTimeout(swapT);
+  const before = canvas(W, H); before.getContext('2d').drawImage(ink, 0, 0);
+  const cache = new Map(), band = 256;
+  let changed = false;
+  for (let y = 0; y < H; y += band) {
+    const h = Math.min(band, H - y), im = ctx.getImageData(0, y, W, h), d = im.data;
+    let bandChanged = false;
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      const key = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+      let m = cache.get(key);
+      if (m === undefined) { m = mapColor(d[i], d[i + 1], d[i + 2], toLight); cache.set(key, m); if (cache.size > 200000) cache.clear(); }
+      if (!m) continue;
+      d[i] = m[0]; d[i + 1] = m[1]; d[i + 2] = m[2]; bandChanged = true;
+    }
+    if (bandChanged) { ctx.putImageData(im, 0, y); changed = true; }
+  }
+  if (changed) record({X: 0, Y: 0, W, H}, before);
+  before.width = before.height = 0;
+  if (changed) markChanged();
+  return changed;
+}
+// Seçim/kement için: mürekkebin şu anki kopyası ve değişen bölgenin kaydı
+export function snapshot() { const c = canvas(ink.width, ink.height); c.getContext('2d').drawImage(ink, 0, 0); return c; }
+export function recordFrom(rg, before) { record(rg, before); }
+
 /* ---------------- Tebeşir damgaları ---------------- */
 const stamps = new Map();
 function chalkStamps(color, size) {
@@ -392,13 +451,14 @@ function onDown(e) {
   if (app.closeTransient()) return;
   const tool = app.S.tool;
   app.activity && app.activity();
-  if (!tool || tool === 'settings' || tool === 'boards') { app.closeMenu(); return; }
+  if (!tool || MENU_TOOLS.includes(tool)) { app.closeMenu(); return; }
   const p = app.toWorld(e.clientX, e.clientY);
   if (tool === 'pen' || tool === 'chalk' || tool === 'eraser' || tool === 'marker') startStroke(p, e);
   else if (tool === 'shape') startShape(p, e);
   else if (tool === 'note') app.items.addNote(p);
   else if (tool === 'emoji') app.items.addSticker(p);
   else if (tool === 'arrow') app.arrows.beginAt(p, null, e);
+  else if (tool === 'select') app.select.down(p, e);
 }
 function onMove(e) {
   if (app.S.tool === 'eraser') moveRing(e.clientX, e.clientY);

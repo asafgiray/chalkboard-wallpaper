@@ -2,7 +2,7 @@
 
 export const HELPER = 'http://127.0.0.1:51777';
 export const HELPER_MIN_VERSION = 4;          // tahtalar, yedek ve dışa aktarma için gereken sürüm
-export const APP_VERSION = '4.1.0';
+export const APP_VERSION = '4.2.0';
 
 export const PALETTES = {
   dark: {
@@ -50,9 +50,12 @@ export const LIMITS = {
 // Görünen adlar Türkçe kaynak metindir; ekranda T() ile çevrilir
 export const TOOL_NAMES = {
   pen: 'Tükenmez kalem', chalk: 'Tebeşir', marker: 'Fosforlu kalem', eraser: 'Silgi',
-  shape: 'Şekil', note: 'Yapışkan not', emoji: 'Emoji', arrow: 'Ok', settings: 'Ayarlar', boards: 'Tahtalar'
+  shape: 'Şekil', note: 'Yapışkan not', emoji: 'Emoji', arrow: 'Ok', settings: 'Ayarlar', boards: 'Tahtalar',
+  select: 'Kement (seç ve taşı)', add: 'Ekle', search: 'Ara'
 };
 export const DRAW_TOOLS = ['pen', 'chalk', 'marker', 'eraser', 'shape'];
+// Tahtaya bir şey koymayan, yalnız menüde panel açan "araçlar"
+export const MENU_TOOLS = ['settings','boards','search','add'];
 
 // En sık kullanılanlar listesi boşken gösterilenler
 export const EMOJI_DEFAULT = ['😀', '😂', '😍', '🥳', '😎', '🤔', '👍', '🙏', '❤️', '🔥', '⭐', '✅'];
@@ -119,5 +122,18 @@ export const ICONS = {
   text:  '<svg viewBox="0 0 24 24"><path d="M5 6h14M5 11h14M5 16h9"/></svg>',
   save:  '<svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>',
   restore:'<svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>',
-  image: '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>'
+  image: '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>',
+  bullets:'<svg viewBox="0 0 24 24"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="3"/></svg>',
+  search:'<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>',
+  select:'<svg viewBox="0 0 24 24"><path d="M12 4.5c4.6 0 8 2.3 8 5.2s-3.4 5.2-8 5.2c-1.3 0-2.6-.2-3.6-.5" stroke-dasharray="2.6 2.4"/><path d="M8.4 14.4C5.8 13.6 4 11.8 4 9.7 4 6.8 7.4 4.5 12 4.5" stroke-dasharray="2.6 2.4"/><path d="M8.4 14.4c-.8 1.6-.4 3.3.7 4.1 1.2.9 2.9.4 3.3-1.3"/></svg>',
+  add:   '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  calendar:'<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9.5h16M8.5 3v4M15.5 3v4"/><path d="M10 15h4" stroke-width="2.4"/></svg>',
+  frame: '<svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="13.5" rx="3" stroke-dasharray="3 2.2"/><path d="M6 6V4.5h7V6"/></svg>',
+  desktop:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="1.8"/><path d="M9 20h6M12 16.5V20"/><path d="M6.5 7.5h2v2h-2zM6.5 11.5h2v2h-2z"/></svg>',
+  shortcut:'<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9.5 14.5c0-3 1.8-5 5-5h.5"/><path d="M12.8 7.4L15.5 9.5l-2.7 2.1"/></svg>',
+  copy:  '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  fold:  '<svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></svg>',
+  unfold:'<svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
 };

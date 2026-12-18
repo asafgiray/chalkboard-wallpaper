@@ -3,6 +3,36 @@
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal Sürümleme](https://semver.org)'ye uyar.
 
+## 4.2.0 — 2026-12-18
+
+### Added / Eklendi
+- **Desktop area:** your real desktop files and shortcuts, with their Windows icons, live on the board
+  inside a chalk frame; new files show up within seconds and a tap opens them. Desktop icons can stay hidden.
+  **Masaüstü alanı:** masaüstündeki dosya ve kısayollar gerçek simgeleriyle tahtada, canlı.
+- **Chalk frames:** group notes, folders, shortcuts and drawings under a title; drag the title and
+  everything inside comes along (drawings too); resize, fold and unfold.
+  **Tebeşir çerçeveler:** başlıklı, katlanabilir gruplar; içindekiler ve çizimler birlikte taşınır.
+- **Lasso:** select drawings and items freely, then move, copy, delete or put them in a frame.
+  Drawings are no longer stuck where you drew them. / **Kement:** çizimler artık taşınabilir.
+- **Formatted notes:** bold, italic, strikethrough, highlight, headings, bullets (`- `, `# `),
+  three text sizes; links in notes open in your browser after a confirmation.
+  **Biçimli notlar** ve tıklanabilir bağlantılar.
+- **Search across all boards** (Turkish-aware). / **Tüm tahtalarda arama.**
+- **Pictures** (pinned photo look), **file and app shortcuts**, a **chalk digital clock** and a
+  **tear-off daily calendar**. / Resim, kısayol, tebeşir saat, günlük takvim yaprağı.
+
+### Changed / Değişti
+- Switching between dark and light backgrounds recolours existing drawings and arrows so they stay
+  readable; one Undo reverts both. / Açık/koyu zemine geçince çizimler okunur kalıyor.
+- Backups now include pictures. / Yedekler resimleri de içeriyor.
+
+### Security / Güvenlik
+- Helper v6. Only files currently on the desktop, or picked by you in a Windows file picker, can be
+  opened, and Explorer does the opening. Links must be plain `http`/`https` (no credentials, quotes or
+  other schemes). Pictures are stored encrypted with DPAPI. Rich note data is validated; pasted HTML
+  is inserted as plain text.
+- New feature test suite (45 checks) runs on every commit.
+
 ## 4.1.0 — 2026-12-18
 
 ### Added / Eklendi

@@ -10,6 +10,7 @@
 import {PALETTES, NOTE_COLORS, FOLDER_COLORS, PEN_SIZES, CHALK_SIZES, ERASER_SIZES, ARROW_WIDTHS, MARKER_SIZES,
         SHAPE_PEN_SIZES, IDLE_OPTIONS, THEMES, LIMITS, ALL_EMOJIS, EMOJI_DEFAULT} from './config.js';
 import {num, str, color, oneOf, uid, pngSize, pngSafe} from './util.js';
+import {clean as cleanRich, isPlain} from './rich.js';
 
 const THEME_IDS = THEMES.map(t => t.id);
 const SIZE_KEYS = ['s', 'm', 'l'];
@@ -100,8 +101,27 @@ function cleanItem(it, W, H) {
   if (it.type === 'note') {
     const n = {...base, color: color(it.color, NOTE_COLORS[0]), title: str(it.title, LIMITS.titleLen), text: str(it.text, LIMITS.textLen)};
     if (it.kind === 'list') { n.kind = 'list'; n.list = cleanList(it.list); if (!n.list.length) n.list.push({t: '', d: false}); }
+    else if (it.rich) { const r = cleanRich(it.rich, LIMITS.textLen); if (r && !isPlain(r)) n.rich = r; }
+    if (it.fs === 's' || it.fs === 'l') n.fs = it.fs;
     return n;
   }
+  const hex16 = v => (typeof v === 'string' && /^[a-f0-9]{16}$/.test(v) ? v : '');
+  const ci = num(it.ci, 0, 0, 5) | 0;
+  if (it.type === 'group' || it.type === 'desk') {
+    const g = {...base, rot: 0, z: num(it.z, 0, 0, 1e7) | 0, w: num(it.w, 480, 120, 20000) | 0, title: str(it.title, 60)};
+    if (it.type === 'group') g.h = num(it.h, 340, 80, 20000) | 0;
+    if (ci) g.ci = ci;
+    if (it.folded === true) {
+      g.folded = true;
+      if (it.type === 'group') g.members = (Array.isArray(it.members) ? it.members : []).filter(x => typeof x === 'string' && /^[a-z0-9]{6,32}$/i.test(x)).slice(0, LIMITS.items);
+    }
+    return g;
+  }
+  if (it.type === 'shortcut') return {...base, lid: hex16(it.lid), name: str(it.name, LIMITS.nameLen, 'Kısayol'),
+    kind: oneOf(it.kind, ['folder', 'link', 'url', 'app', 'file'], 'file'), ext: str(it.ext, 8).toLowerCase().replace(/[^a-z0-9]/g, '')};
+  if (it.type === 'image') { const src = hex16(it.src); return src ? {...base, src, ar: num(it.ar, 0.75, 0.2, 5)} : null; }
+  if (it.type === 'clock') { const c = {...base}; if (it.h12 === true) c.h12 = true; if (it.noDate === true) c.noDate = true; return c; }
+  if (it.type === 'calendar') return {...base};
   if (it.type === 'sticker') return ALL_EMOJIS.has(it.e) ? {...base, e: it.e} : null;
   if (it.type === 'folder') return {...base, color: color(it.color, FOLDER_COLORS[0]),
     name: str(it.name, LIMITS.nameLen, 'Klasör'), fid: /^[a-f0-9]{16}$/.test(it.fid || '') ? it.fid : ''};
@@ -141,6 +161,7 @@ export function sanitizeBoard(raw, fallbackW, fallbackH, fallbackR) {
     const c = cleanItem(it, W, H); if (c) items.push(c);
   }
   const ids = new Set(items.map(i => i.id));
+  for (const g of items) if (g.members) g.members = g.members.filter(x => ids.has(x) && x !== g.id);
   const arrows = [];
   for (const a of (Array.isArray(m.arrows) ? m.arrows : []).slice(0, LIMITS.arrows)) {
     if (!a) continue;
@@ -199,7 +220,14 @@ export function parseBackup(text) {
   if (!index.boards.length) return {error: 'empty'};
   if (!byId.has(index.active)) index.active = index.boards[0].id;
   for (const b of index.boards) { const s = byId.get(b.id).state; s.name = b.name || s.name; }
-  return {index, boards: byId, created: typeof j.created === 'string' ? j.created.slice(0, 40) : ''};
+  // Resimler (4.2+): {id: base64}. Yalnız tahtalarda kullanılanlar alınır.
+  const used = new Set();
+  for (const {state} of byId.values()) for (const it of state.items) if (it.type === 'image') used.add(it.src);
+  const images = {};
+  if (j.images && typeof j.images === 'object') for (const [id, b64] of Object.entries(j.images).slice(0, 2000)) {
+    if (used.has(id) && /^[a-f0-9]{16}$/.test(id) && typeof b64 === 'string') images[id] = b64;
+  }
+  return {index, boards: byId, images, created: typeof j.created === 'string' ? j.created.slice(0, 40) : ''};
 }
 // base64 PNG -> Blob (yalnız gerçek PNG başlığıyla)
 export function pngFromBase64(b64) {

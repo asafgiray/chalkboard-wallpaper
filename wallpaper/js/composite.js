@@ -5,28 +5,41 @@
 import {app} from './app.js';
 import {canvas, wrapLines, shade} from './util.js';
 import {FOLDER_PATHS} from './config.js';
+import * as rich from './rich.js';
 
 const MAX_W = 3840, MAX_H = 2160;
 
 export function init() { app.composite = {render, renderCanvas, exportPNG}; }
 
-// Tahtanın içeriği (mürekkep, oklar, öğeler) dünya koordinatında
-function drawContent(x) {
+// Tahtanın içeriği (mürekkep, oklar, öğeler) dünya koordinatında.
+// lock: kilit ekranı (saat gösterilmez: resim sabittir, saat eskir; Windows kendi saatini zaten gösterir)
+function drawContent(x, lock = false) {
   const W = app.S.world.w, H = app.S.world.h;
+  const items = [...app.S.items].filter(it => !app.items.hidden(it.id)).sort((a, b) => (a.z || 0) - (b.z || 0));
+  // Çerçeveler çizimlerin altında kalır (ekrandaki gibi)
+  for (const it of items) if (it.type === 'group' || it.type === 'desk') drawItem(x, it, lock);
   x.drawImage(app.ink.source(), 0, 0, W, H);
   app.arrows.drawTo(x);
-  const items = [...app.S.items].sort((a, b) => (a.z || 0) - (b.z || 0));
-  for (const it of items) {
-    const el = app.items.el(it.id); if (!el) continue;
-    const body = el.querySelector('.body'); if (!body) continue;
-    const w = body.offsetWidth, h = body.offsetHeight;
-    x.save();
-    x.translate(it.x + w / 2, it.y + h / 2); x.rotate((it.rot || 0) * Math.PI / 180);
+  for (const it of items) if (it.type !== 'group' && it.type !== 'desk') drawItem(x, it, lock);
+}
+function drawItem(x, it, lock) {
+  if (lock && it.type === 'clock') return;
+  const el = app.items.el(it.id); if (!el) return;
+  const body = el.querySelector('.body'); if (!body) return;
+  const w = body.offsetWidth, h = body.offsetHeight;
+  x.save();
+  x.translate(it.x + w / 2, it.y + h / 2); x.rotate((it.rot || 0) * Math.PI / 180);
+  try {
     if (it.type === 'note') drawNote(x, body, it, w, h);
     else if (it.type === 'sticker') x.drawImage(body, -w / 2, -h / 2, w, h);
-    else drawFolder(x, body, it, w, h);
-    x.restore();
-  }
+    else if (it.type === 'folder') drawFolder(x, body, it, w, h);
+    else if (it.type === 'group' || it.type === 'desk') drawFrame(x, body, it, w, h);
+    else if (it.type === 'shortcut') drawShortcut(x, body, it, w, h);
+    else if (it.type === 'image') drawImage(x, body, w, h);
+    else if (it.type === 'clock') drawClock(x, body, w, h);
+    else if (it.type === 'calendar') drawCalendar(x, body, w, h);
+  } catch (err) { console.warn('Görüntüye çizilemedi', it.type, err); }
+  x.restore();
 }
 
 // Kilit ekranı: tüm tahta ekran boyutunda tek resme sığdırılır. Odak modunda yalnız arka plan.
@@ -41,7 +54,7 @@ export function renderCanvas() {
   app.bg.drawTo(x, Wv, Hv);
   const W = app.S.world.w, H = app.S.world.h;
   const s = Math.min(Wv / W, Hv / H, 1), ox = (Wv - W * s) / 2, oy = (Hv - H * s) / 2;
-  if (!app.S.settings.focus) { x.save(); x.translate(ox, oy); x.scale(s, s); drawContent(x); x.restore(); }
+  if (!app.S.settings.focus) { x.save(); x.translate(ox, oy); x.scale(s, s); drawContent(x, true); x.restore(); }
   return c;
 }
 
@@ -98,7 +111,115 @@ function drawNote(x, body, n, w, h) {
       }
       x.globalAlpha = 1;
     });
-  } else textBox(x, body.querySelector('.note-text'), n.text, false, body, w, h);
+  } else if (n.rich && n.rich.length) drawRich(x, body.querySelector('.note-text'), n.rich, body, w, h);
+  else textBox(x, body.querySelector('.note-text'), n.text, false, body, w, h);
+}
+// Biçimli not metni: satır satır, kelime kelime (kalın/italik/üstü çizili/vurgu, başlık, madde)
+function drawRich(x, box, blocks, body, w, h) {
+  if (!box) return;
+  const els = [...box.children].filter(e => e.classList.contains('blk'));
+  const bottom = -h / 2 + h - 4, hlAlt = body.classList.contains('hl-alt');
+  x.textBaseline = 'top';
+  blocks.forEach((b, i) => {
+    const be = els[i]; if (!be) return;
+    const cs = getComputedStyle(be), fs = parseFloat(cs.fontSize), lh = parseFloat(cs.lineHeight) || fs * 1.25, fam = cs.fontFamily;
+    const o = offsetIn(be, body), pl = parseFloat(cs.paddingLeft) || 0, x0 = -w / 2 + o.x, maxW = be.clientWidth - pl;
+    let y = -h / 2 + o.y, cx = 0;
+    const baseW = b.k === 'h' ? 700 : parseInt(cs.fontWeight, 10) || 400;
+    if (b.k === 'li') { x.font = `${baseW} ${fs}px ${fam}`; x.fillStyle = cs.color; x.fillText('•', x0 + fs * 0.18, y + (lh - fs) / 2); }
+    const toks = [];
+    for (const r of b.r) for (const t of r.x.split(/(\s+)/)) if (t) toks.push({t, f: r.f || 0});
+    for (const tk of toks) {
+      x.font = `${tk.f & 2 ? 'italic ' : ''}${tk.f & 1 ? 700 : baseW} ${fs}px ${fam}`;
+      const tw = x.measureText(tk.t).width, space = /^\s+$/.test(tk.t);
+      if (cx + tw > maxW && cx > 0 && !space) { y += lh; cx = 0; }
+      if (space && cx === 0) continue;
+      if (y + lh > bottom + 2) return;
+      const tx = x0 + pl + cx, ty = y + (lh - fs) / 2;
+      if (tk.f & 8) { x.fillStyle = hlAlt ? 'rgba(255,110,160,.5)' : 'rgba(255,212,0,.82)'; x.fillRect(tx, y + lh * 0.46, tw, lh * 0.44); }
+      const link = /^(https?:\/\/|www\.)/i.test(tk.t);
+      x.fillStyle = link ? '#1d4fc4' : cs.color; x.fillText(tk.t, tx, ty);
+      if ((tk.f & 4) || link) {
+        x.strokeStyle = x.fillStyle; x.lineWidth = Math.max(1, fs * 0.07);
+        const ly = (tk.f & 4) ? ty + fs * 0.55 : ty + fs * 1.02;
+        x.beginPath(); x.moveTo(tx, ly); x.lineTo(tx + tw, ly); x.stroke();
+      }
+      cx += tw;
+    }
+  });
+}
+
+/* ---------------- 4.2 öğeleri ---------------- */
+function textAt(x, elm, body, w, h, text, align = 'left') {
+  if (!elm || !text) return;
+  const cs = getComputedStyle(elm), fs = parseFloat(cs.fontSize), o = offsetIn(elm, body);
+  x.font = `${cs.fontStyle === 'italic' ? 'italic ' : ''}${cs.fontWeight} ${fs}px ${cs.fontFamily}`; x.fillStyle = cs.color; x.textBaseline = 'middle';
+  x.textAlign = align;
+  const ax = align === 'center' ? o.x + elm.offsetWidth / 2 : o.x;
+  if (cs.textTransform === 'uppercase') text = text.toLocaleUpperCase(document.documentElement.lang === 'tr' ? 'tr' : 'en');
+  if (cs.letterSpacing && cs.letterSpacing !== 'normal') try { x.letterSpacing = cs.letterSpacing; } catch (_) {}
+  x.fillText(text, -w / 2 + ax, -h / 2 + o.y + elm.offsetHeight / 2);
+  try { x.letterSpacing = '0px'; } catch (_) {}
+  x.textAlign = 'left';
+}
+function drawFrame(x, body, it, w, h) {
+  const img = body.querySelector('.g-frame');
+  if (img && img.complete && img.naturalWidth) x.drawImage(img, -w / 2, -h / 2, w, h);
+  const t = body.querySelector('.g-title'); if (t) textAt(x, t, body, w, h, t.textContent);
+  for (const c of body.querySelectorAll('.d-ico')) {
+    const o = offsetIn(c, body), ic = c.querySelector('.ic'), im = c.querySelector('img');
+    if (im && im.complete && im.naturalWidth) { const io = offsetIn(ic, body); x.drawImage(im, -w / 2 + io.x, -h / 2 + io.y, ic.offsetWidth, ic.offsetHeight); }
+    const nm = c.querySelector('.d-name');
+    if (nm) {
+      const cs = getComputedStyle(nm), fs = parseFloat(cs.fontSize), no = offsetIn(nm, body);
+      x.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`; x.fillStyle = cs.color; x.textAlign = 'center'; x.textBaseline = 'top';
+      x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 3;
+      wrapLines(x, nm.textContent, c.offsetWidth - 8).slice(0, 2).forEach((ln, i) => x.fillText(ln, -w / 2 + o.x + c.offsetWidth / 2, -h / 2 + no.y + i * fs * 1.25));
+      x.shadowBlur = 0; x.textAlign = 'left';
+    }
+  }
+}
+function drawShortcut(x, body, it, w, h) {
+  const ic = body.querySelector('.ic'), im = ic && ic.querySelector('img');
+  if (im && im.complete && im.naturalWidth) { const o = offsetIn(ic, body); x.save(); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 10; x.shadowOffsetY = 4; x.drawImage(im, -w / 2 + o.x, -h / 2 + o.y, ic.offsetWidth, ic.offsetHeight); x.restore(); }
+  const lab = body.querySelector('.label');
+  if (lab && it.name) {
+    const cs = getComputedStyle(lab), fs = parseFloat(cs.fontSize);
+    x.font = `${fs}px ${cs.fontFamily}`; x.fillStyle = cs.color; x.textAlign = 'center'; x.textBaseline = 'top';
+    x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 4;
+    wrapLines(x, it.name, lab.offsetWidth).slice(0, 2).forEach((ln, i) => x.fillText(ln, 0, -h / 2 + lab.offsetTop + i * fs * 1.2));
+    x.shadowBlur = 0; x.textAlign = 'left';
+  }
+}
+function drawImage(x, body, w, h) {
+  x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 20; x.shadowOffsetY = 10;
+  x.fillStyle = '#fbfaf6'; x.fillRect(-w / 2, -h / 2, w, h); x.restore();
+  const im = body.querySelector('.ph');
+  if (im && im.complete && im.naturalWidth) {
+    const o = offsetIn(im, body), dw = im.offsetWidth, dh = im.offsetHeight, s = Math.max(dw / im.naturalWidth, dh / im.naturalHeight);
+    const sw = dw / s, sh = dh / s;
+    x.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, -w / 2 + o.x, -h / 2 + o.y, dw, dh);
+  }
+  const tp = body.querySelector('.tape');
+  if (tp) { x.save(); x.translate(0, -h / 2 + 1); x.rotate(-3 * Math.PI / 180); x.fillStyle = 'rgba(245,236,200,.75)'; x.fillRect(-tp.offsetWidth / 2, -12, tp.offsetWidth, tp.offsetHeight); x.restore(); }
+}
+function drawClock(x, body, w, h) {
+  for (const sel of ['.c-time', '.c-date']) { const e = body.querySelector(sel); if (e) textAt(x, e, body, w, h, e.textContent, 'center'); }
+}
+function drawCalendar(x, body, w, h) {
+  const top = body.querySelector('.cal-top'), page = body.querySelector('.cal-page:not(.torn)');
+  if (page) {
+    const o = offsetIn(page, body);
+    x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 16; x.shadowOffsetY = 8;
+    x.fillStyle = '#fbfaf6'; x.fillRect(-w / 2 + o.x, -h / 2 + o.y, page.offsetWidth, page.offsetHeight); x.restore();
+    for (const sel of ['.cal-month', '.cal-day', '.cal-wd']) { const e = page.querySelector(sel); if (e) textAt(x, e, body, w, h, e.textContent, 'center'); }
+  }
+  if (top) {
+    const th = top.offsetHeight, r = w * 0.05;
+    x.fillStyle = '#c4312d'; x.beginPath(); x.roundRect ? x.roundRect(-w / 2, -h / 2, w, th, [r, r, 0, 0]) : x.rect(-w / 2, -h / 2, w, th); x.fill();
+    x.fillStyle = '#2b1513';
+    for (const f of [0.27, 0.73]) { x.beginPath(); x.arc(-w / 2 + w * f, -h / 2 + th / 2, w * 0.035, 0, 7); x.fill(); }
+  }
 }
 // Öğenin gövdesine göre konum (gövde, öğe kutusunun sol üst köşesindedir)
 function offsetIn(elm, body) {

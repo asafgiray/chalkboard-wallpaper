@@ -1,5 +1,5 @@
 # Her commit ve pull request'te tüm testleri çalıştırır.
-#   linux   : 4 test paketi (ana, stres, saldırı, kurulum) - Chrome + PowerShell 7
+#   linux   : 5 test paketi (ana, stres, 4.2 özellikleri, saldırı, kurulum) - Chrome + PowerShell 7
 #   windows : gerçek Windows PowerShell 5.1, gerçek DPAPI şifreleme, kurulum betikleri
 name: Tests
 
@@ -39,6 +39,10 @@ jobs:
       - name: Stress suite
         if: ${{ !cancelled() }}
         run: python tests/stress_tests.py
+        env: { CHROME: /usr/bin/google-chrome, PWSH: pwsh }
+      - name: Feature suite (4.2)
+        if: ${{ !cancelled() }}
+        run: python tests/feature_tests.py
         env: { CHROME: /usr/bin/google-chrome, PWSH: pwsh }
       - name: Attack suite
         if: ${{ !cancelled() }}

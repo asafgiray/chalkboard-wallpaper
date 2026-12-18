@@ -1,0 +1,316 @@
+"""Chalkboard Wallpaper 4.2 — yeni özelliklerin testleri (Windows gerekmez).
+
+Biçimli notlar, bağlantılar, tahtalarda arama, kement, zemine uyan renkler, tebeşir çerçeveler,
+canlı masaüstü alanı, kısayollar, resimler, saat ve takvim; yardımcı programın yeni uçları ve güvenliği.
+Çalıştırma:  python tests/feature_tests.py   (CHROME=/yol/chrome, PWSH=/yol/pwsh isteğe bağlı)
+"""
+import asyncio, base64, io, json, os, pathlib, shutil, subprocess, sys, tempfile, time, urllib.request
+from playwright.async_api import async_playwright
+from PIL import Image
+
+HERE = pathlib.Path(__file__).resolve().parent
+WALL = HERE.parent / "wallpaper"
+HELPER_PS = HERE.parent / "helper" / "ChalkboardHelper.ps1"
+CHROME = os.environ.get("CHROME")
+PWSH = os.environ.get("PWSH") or shutil.which("pwsh")
+TMP = pathlib.Path(tempfile.mkdtemp(prefix="chalkboard-feat-"))
+PORT = 8086
+PAGE = f"http://localhost:{PORT}"
+results, CSP, ERRORS = [], [], []
+
+def ok(name, cond, info=""):
+    results.append((name, bool(cond)))
+    print(("PASS " if cond else "FAIL ") + name + (f"  | {info}" if info != "" else ""), flush=True)
+
+# ---------------- Yardımcı program ----------------
+DESK = TMP / "Masaustu"
+helper_proc = None
+def start_helper(fresh=True):
+    global helper_proc
+    stop_helper()
+    app = TMP / "appdata"
+    if fresh and app.exists(): shutil.rmtree(app)
+    env = dict(os.environ, LOCALAPPDATA=str(app), CHALKBOARD_TEST_NOOPEN="1", CHALKBOARD_TEST_DOCS=str(TMP / "Belgeler"),
+               CHALKBOARD_TEST_LANG="tr", CHALKBOARD_TEST_FAKE_DPAPI="1", CHALKBOARD_TEST_DESKTOP=str(DESK),
+               CHALKBOARD_TEST_ICON=str(TMP / "icon.png"), CHALKBOARD_TEST_PICK_FILE=str(DESK / "rapor.txt"),
+               CHALKBOARD_TEST_PICK_IMAGE=str(TMP / "foto.jpg"), CHALKBOARD_TEST_PICK_FOLDER=str(DESK / "Projeler"))
+    helper_proc = subprocess.Popen([PWSH, "-NoProfile", "-File", str(HELPER_PS)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(80):
+        try: urllib.request.urlopen("http://127.0.0.1:51777/ping", timeout=1); return
+        except Exception: time.sleep(0.25)
+    raise RuntimeError("yardımcı başlamadı")
+def stop_helper():
+    global helper_proc
+    try: urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:51777/quit", data=b"{}", method="POST"), timeout=2)
+    except Exception: pass
+    if helper_proc:
+        try: helper_proc.wait(5)
+        except Exception: helper_proc.kill()
+        helper_proc = None
+    time.sleep(0.3)
+def log(): p = TMP / "appdata" / "ChalkboardWallpaper" / "helper.log"; return p.read_text(encoding="utf-8") if p.exists() else ""
+def req(path, data=None, origin=PAGE, token=None, method=None):
+    r = urllib.request.Request("http://127.0.0.1:51777" + path, data=data, method=method or ("POST" if data is not None else "GET"))
+    if origin: r.add_header("Origin", origin)
+    if token: r.add_header("X-Chalkboard-Token", token)
+    try:
+        with urllib.request.urlopen(r, timeout=20) as f: return f.status, f.headers.get("content-type", ""), f.read()
+    except urllib.error.HTTPError as e: return e.code, "", e.read()
+    except Exception: return 0, "", b""
+def token():
+    st, _, b = req("/pair", b"")
+    return json.loads(b).get("token", "") if st == 200 else ""
+
+# ---------------- Sayfa ----------------
+async def ready(pg, helper=False):
+    for _ in range(150):
+        if await pg.evaluate("!!(window.__chalkboard && __chalkboard.S && __chalkboard.S.items)"): break
+        await pg.wait_for_timeout(100)
+    if helper:
+        for _ in range(100):
+            if await pg.evaluate("__chalkboard.helper.ok && __chalkboard.helper.synced"): break
+            await pg.wait_for_timeout(100)
+async def S(pg, expr): return await pg.evaluate(f"(()=>{{const A=__chalkboard,S=A.S;return {expr}}})()")
+async def open_tool(pg, tool):
+    if await pg.locator("#panel").is_hidden(): await pg.click("#fab")
+    cls = await pg.locator(f'#tools [data-tool="{tool}"]').get_attribute("class") or ""
+    if "on" not in cls.split(): await pg.click(f'#tools [data-tool="{tool}"]')
+async def add(pg, cls):
+    await open_tool(pg, "add"); await pg.click(".add-item." + cls); await pg.wait_for_timeout(450)
+async def drag(pg, pts, steps=1):
+    m = pg.mouse; await m.move(*pts[0]); await m.down()
+    for p in pts[1:]: await m.move(*p, steps=steps)
+    await m.up()
+INK = """([x0,y0,x1,y1])=>{const c=document.getElementById('ink'),R=c.width/__chalkboard.S.world.w;
+ const d=c.getContext('2d').getImageData(x0*R,y0*R,Math.max(1,(x1-x0)*R),Math.max(1,(y1-y0)*R)).data;let s=0;for(let i=3;i<d.length;i+=4)s+=d[i];return s}"""
+RGB = """([x0,y0,x1,y1])=>{const c=document.getElementById('ink'),R=c.width/__chalkboard.S.world.w;
+ const d=c.getContext('2d').getImageData(x0*R,y0*R,(x1-x0)*R,(y1-y0)*R).data;let r=0,g=0,b=0,n=0;for(let i=0;i<d.length;i+=4)if(d[i+3]>200){r+=d[i];g+=d[i+1];b+=d[i+2];n++}return n?[r/n,g/n,b/n,n]:null}"""
+
+async def new_page(b, w=1600, h=900):
+    ctx = await b.new_context(viewport={"width": w, "height": h}, locale="tr-TR")
+    pg = await ctx.new_page()
+    pg.on("pageerror", lambda e: ERRORS.append(str(e)))
+    pg.on("console", lambda m: CSP.append(m.text) if "Content Security Policy" in m.text else None)
+    return ctx, pg
+
+async def main():
+    DESK.mkdir(parents=True); (DESK / "Projeler").mkdir(); (DESK / "rapor.txt").write_text("x")
+    (DESK / "Chrome.lnk").write_bytes(b"L\0\0\0"); (DESK / "desktop.ini").write_text("[x]")
+    Image.new("RGBA", (32, 32), (220, 40, 40, 255)).save(TMP / "icon.png")
+    Image.new("RGB", (1200, 800), (30, 120, 200)).save(TMP / "foto.jpg", quality=90)
+    srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"], cwd=WALL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.6)
+    try:
+        # ===================== 1. Yardımcı programın yeni uçları =====================
+        start_helper()
+        tok = token()
+        st, _, b = req("/desktop", token=tok); j = json.loads(b) if st == 200 else {}
+        names = [(i["name"], i["kind"]) for i in j.get("items", [])]
+        ok("1.1 masaüstü listeleniyor: klasör önce, kısayol uzantısız, desktop.ini gizli", names == [("Projeler", "folder"), ("Chrome", "link"), ("rapor.txt", "file")], names)
+        st2, _, b2 = req("/desktop?rev=" + j.get("rev", ""), token=tok)
+        ok("1.2 değişiklik yoksa liste yeniden gönderilmiyor (rev)", json.loads(b2).get("same") is True, b2[:60])
+        ok("1.3 anahtarsız ya da yabancı siteden masaüstü okunamıyor", req("/desktop")[0] == 401 and req("/desktop", origin="https://evil.example", token=tok)[0] == 403)
+        ids = {i["name"]: i["id"] for i in j.get("items", [])}
+        st, _, _ = req("/desktop/open", json.dumps({"id": ids.get("Chrome", "")}).encode(), token=tok)
+        bad = [req("/desktop/open", json.dumps({"id": x}).encode(), token=tok)[0] for x in ["0" * 16, "../../x", "C:\\\\Windows\\\\notepad.exe", 5]]
+        ok("1.4 yalnız masaüstündeki bir dosya açılır (Dosya Gezgini ile); bilinmeyen kimlik/yol reddedilir", st == 200 and "Chrome.lnk" in log() and bad == [404, 400, 400, 400], bad)
+        st, ct, ic = req("/desktop/icon/" + ids.get("rapor.txt", ""), token=tok)
+        ok("1.5 masaüstü simgesi PNG olarak geliyor; bilinmeyen simge 404", st == 200 and ct == "image/png" and ic[:4] == b"\x89PNG" and req("/desktop/icon/" + "a" * 16, token=tok)[0] == 404)
+        st, _, b = req("/shortcut/pick", b"{}", token=tok); sc = json.loads(b)
+        so = req("/shortcut/open", json.dumps({"id": sc.get("id")}).encode(), token=tok)[0]
+        st_f, _, bf = req("/folders/pick", b"{}", token=tok); fid = json.loads(bf).get("id", "")
+        ok("1.6 seçilen dosya kısayolu açılıyor; klasör kaydı kısayol diye açılamıyor", sc.get("kind") == "file" and sc.get("ext") == "txt" and so == 200
+           and req("/shortcut/open", json.dumps({"id": fid}).encode(), token=tok)[0] == 404, (sc, so))
+        good = req("/link/open", json.dumps({"url": "https://example.com/yol?a=1&b=2"}).encode(), token=tok)[0]
+        bads = [req("/link/open", json.dumps({"url": u}).encode(), token=tok)[0] for u in
+                ["javascript:alert(1)", "file:///C:/Windows/System32/calc.exe", "https://a:b@x.com/", 'https://x.com/" calc', "ms-settings:", "\\\\server\\share", "http://x.com/" + "a" * 3000]]
+        ok("1.7 bağlantı yalnız http/https ise açılıyor (javascript:, file:, şifreli, tırnaklı, UNC reddedilir)", good == 200 and all(x == 400 for x in bads) and "TEST açılacaktı: https://example.com/yol" in log(), bads)
+        jpg = (TMP / "foto.jpg").read_bytes()
+        st, ct, pb = req("/image/pick", b"{}", token=tok)
+        ok("1.8 resim seçici dosyanın baytlarını veriyor", st == 200 and ct == "image/jpeg" and pb == jpg, (st, ct))
+        put = req("/image/0123456789abcdef", jpg, token=tok)[0]
+        disk = next((TMP / "appdata").rglob("0123456789abcdef.jpg"), None)
+        got = req("/image/0123456789abcdef", token=tok)[2]
+        ok("1.9 resim diskte şifreli saklanıyor ve geri okunuyor", put == 200 and disk and disk.read_bytes()[:6] == b"CBENC1" and got == jpg)
+        ok("1.10 resim yerine HTML/SVG yazılamıyor; yol oyunları reddedilir",
+           req("/image/0123456789abcdef", b"<svg onload=alert(1)>aaaaaaaa", token=tok)[0] == 400
+           and req("/image/..%2F..%2Fx", token=tok)[0] in (400, 404) and req("/image/0123456789ABCDEF", token=tok)[0] in (400, 404))
+        big = req("/image/fedcba9876543210", b"\xff\xd8\xff" + b"0" * (13 * 1024 * 1024), token=tok)[0]
+        ok("1.11 12 MB'tan büyük resim yükleme okunmadan reddediliyor; yardımcı çalışmaya devam ediyor", big in (413, 0) and req("/ping")[0] == 200
+           and not list((TMP / "appdata").rglob("fedcba9876543210.*")), big)
+        stop_helper()
+
+        async with async_playwright() as p:
+            b = await p.chromium.launch(**({"executable_path": CHROME} if CHROME else {}))
+            # ===================== 2. Biçimli notlar ve bağlantılar =====================
+            start_helper()
+            ctx, pg = await new_page(b)
+            await pg.goto(PAGE + "/index.html"); await ready(pg, True)
+            await open_tool(pg, "note"); await pg.click("#fab")
+            await pg.mouse.click(1250, 620); await pg.wait_for_timeout(250)
+            await pg.keyboard.type("Plan", delay=30); await pg.keyboard.press("Enter")
+            await pg.keyboard.type("Bugün önemli iş var", delay=30); await pg.keyboard.press("Enter")
+            await pg.keyboard.type("- süt", delay=30); await pg.keyboard.press("Enter"); await pg.keyboard.type("ekmek", delay=30)
+            await pg.keyboard.press("Enter"); await pg.keyboard.press("Enter"); await pg.keyboard.type("# Hafta", delay=30)
+            await pg.keyboard.press("Enter"); await pg.keyboard.type("bak: example.com ve https://chalk.example/x.", delay=30)
+            # "önemli" kelimesini seç: kalın + vurgu (çubuktan), sonra Ctrl+I
+            await pg.evaluate("""()=>{const f=[...document.querySelectorAll('.note .note-text')].pop(),t=f.querySelector('.blk').firstChild.firstChild,
+                r=document.createRange();r.setStart(t,6);r.setEnd(t,12);getSelection().removeAllRanges();getSelection().addRange(r)}""")
+            await pg.click("#fmtbar .fb-b"); await pg.click("#fmtbar .fb-m"); await pg.keyboard.press("Control+i")
+            n = await S(pg, "S.items.filter(i=>i.type==='note').pop()")
+            r = n.get("rich") or []
+            ok("2.1 kalın + vurgu + italik (çubuk ve Ctrl+I) seçili kelimeye uygulanıyor", r and r[0]["r"][1] == {"x": "önemli", "f": 11}, r[:1])
+            ok("2.2 '- ' madde, '# ' başlık oluyor; boş maddede Enter listeyi bitiriyor", [x["k"] for x in r] == ["p", "li", "li", "h", "p"], [x["k"] for x in r])
+            ok("2.3 düz metin karşılığı (arama ve eski sürümler için) tutuluyor", n["text"].split("\n")[:3] == ["Bugün önemli iş var", "• süt", "• ekmek"], n["text"][:60])
+            ok("2.4 tarayıcının kendi biçim etiketleri (b, i, font) nota girmiyor", await pg.evaluate("[...document.querySelectorAll('.note .note-text')].pop().querySelectorAll('b,i,strong,em,font,[style]').length") == 0)
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
+            links = await pg.evaluate("[...document.querySelectorAll('.note .lnk')].map(e=>[e.textContent,e.dataset.url])")
+            ok("2.5 düzenleme bitince bağlantılar tıklanabilir (sondaki nokta hariç)", ["https://chalk.example/x", "https://chalk.example/x"] in links and len(links) == 1, links)
+            await pg.locator(".note .lnk").last.click(); await pg.wait_for_timeout(200)
+            ctxt = await pg.locator("#ctx").inner_text()
+            await pg.click("#ctx button.primary"); await pg.wait_for_timeout(500)
+            ok("2.6 bağlantı önce soruluyor, onaylanınca tarayıcıda açılıyor (yardımcı)", "https://chalk.example/x" in ctxt and "TEST açılacaktı: https://chalk.example/x" in log(), ctxt[:80])
+            # yapıştırılan HTML düz metin olarak girer
+            await pg.locator(".note .note-text").last.click(); await pg.wait_for_timeout(150)
+            await pg.evaluate("""()=>{const f=document.activeElement,dt=new DataTransfer();dt.setData('text/html','<img src=x onerror=alert(1)><b>kalın</b>');dt.setData('text/plain','<img src=x onerror=alert(1)>');
+                f.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))}""")
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(150)
+            html = await pg.evaluate("[...document.querySelectorAll('.note .note-text')].pop().innerHTML")
+            ok("2.7 yapıştırılan HTML çalışmıyor, yalnız düz metin olarak giriyor", "<img" not in html and "&lt;img" in html)
+            # kötü niyetli biçim verisi temizleniyor
+            cleaned = await pg.evaluate("""import('./js/state.js').then(m=>m.sanitizeBoard({v:4,id:'abcdef0123456789',items:[{id:'n1aaaaaa',type:'note',text:'x',
+                rich:[{k:'<script>',r:[{x:'a'.repeat(9000),f:999},{x:5},{x:'<img onerror=1>',f:-1}]},...Array(500).fill({k:'li',r:[{x:'y'}]})]}],arrows:[]},1600,900,1).items[0].rich)""")
+            total = sum(len(x["x"]) for blk in cleaned for x in blk["r"])
+            ok("2.8 kötü niyetli biçim verisi (dev metin, geçersiz bayrak, 500 satır) sınırlanıp temizleniyor",
+               len(cleaned) <= 200 and total <= 4000 and all(blk["k"] in ("p", "h", "li") for blk in cleaned) and all(0 <= x.get("f", 0) <= 15 for blk in cleaned for x in blk["r"]), (len(cleaned), total))
+            # yazı boyutu
+            nb = pg.locator(".note").last.locator(".note-title")
+            bx = await nb.bounding_box(); await pg.mouse.move(bx["x"] + 20, bx["y"] + 8); await pg.mouse.down(); await pg.wait_for_timeout(750); await pg.mouse.up()
+            fs0 = await pg.evaluate("parseFloat(getComputedStyle([...document.querySelectorAll('.note .note-text')].pop()).fontSize)")
+            await pg.click("#ctx .seg >> nth=1 >> button >> nth=2"); await pg.wait_for_timeout(200)
+            fs1 = await pg.evaluate("parseFloat(getComputedStyle([...document.querySelectorAll('.note .note-text')].pop()).fontSize)")
+            ok("2.9 notun yazı boyutu büyütülebiliyor", fs1 > fs0 * 1.2 and await S(pg, "S.items.filter(i=>i.type==='note').pop().fs") == "l", (fs0, fs1))
+            await pg.keyboard.press("Escape")
+            await pg.evaluate("__chalkboard.store.flush()"); await pg.wait_for_timeout(500)
+            await pg.reload(); await ready(pg, True); await pg.wait_for_timeout(300)
+            r2 = await S(pg, "S.items.filter(i=>i.type==='note').pop().rich")
+            ok("2.10 biçimler yeniden açılışta korunuyor", r2 == r or (r2 and r2[0]["r"][1] == {"x": "önemli", "f": 11}), (r2 or [])[:1])
+
+            # ===================== 3. Zemine uyan renkler =====================
+            await open_tool(pg, "chalk")
+            await S(pg, "(S.settings.chalk.color='#f5f2ea', S.settings.chalk.size=14)")
+            await drag(pg, [(300, 760), (700, 760)], steps=20); await pg.keyboard.press("Escape")
+            c0 = await pg.evaluate(RGB, [300, 745, 700, 775])
+            await open_tool(pg, "settings"); await pg.click(".theme.t-grid"); await pg.wait_for_timeout(700)
+            c1 = await pg.evaluate(RGB, [300, 745, 700, 775])
+            ok("3.1 açık zemine geçince beyaz tebeşir koyulaşıyor (okunur kalıyor)", c0 and c1 and sum(c0[:3]) / 3 > 200 and sum(c1[:3]) / 3 < 90, (c0, c1))
+            await pg.click("#undo"); await pg.wait_for_timeout(700)
+            c2 = await pg.evaluate(RGB, [300, 745, 700, 775])
+            ok("3.2 tek 'Geri al' hem zemini hem renkleri eski hâline getiriyor", await S(pg, "S.theme") == "chalk-black" and c2 and sum(c2[:3]) / 3 > 200, c2)
+            await pg.keyboard.press("Escape")
+
+            # ===================== 4. Kement =====================
+            await open_tool(pg, "pen")
+            await drag(pg, [(900, 780), (1100, 790)], steps=15)
+            await open_tool(pg, "select")
+            await drag(pg, [(880, 750), (1130, 750), (1130, 820), (880, 820), (880, 752)], steps=6)
+            await pg.wait_for_timeout(200)
+            sel_on = await pg.locator("#selbar").is_visible()
+            before_old = await pg.evaluate(INK, [880, 760, 1130, 810])
+            await drag(pg, [(1000, 785), (1000, 600)], steps=10); await pg.wait_for_timeout(300)
+            old, new = await pg.evaluate(INK, [880, 760, 1130, 810]), await pg.evaluate(INK, [880, 575, 1130, 625])
+            ok("4.1 kementle seçilen çizim sürüklenip taşınıyor", sel_on and before_old > 0 and old < before_old * 0.05 and new > before_old * 0.8, (before_old, old, new))
+            await pg.click("#undo"); await pg.wait_for_timeout(500)
+            ok("4.2 taşıma tek adımda geri alınıyor", await pg.evaluate(INK, [880, 760, 1130, 810]) > before_old * 0.9)
+            await open_tool(pg, "select")
+            n_before = await S(pg, "S.items.length")
+            await drag(pg, [(1180, 560), (1560, 560), (1560, 890), (1180, 890), (1180, 562)], steps=6); await pg.wait_for_timeout(200)
+            await pg.click("#selbar button:has-text('Kopyala')"); await pg.wait_for_timeout(300)
+            n_copy = await S(pg, "S.items.length")
+            await pg.click("#selbar button.del"); await pg.wait_for_timeout(300)
+            ok("4.3 kopyala öğeyi çoğaltıyor, sil seçileni kaldırıyor", n_copy == n_before + 1 and await S(pg, "S.items.length") == n_before, (n_before, n_copy))
+            await pg.click("#undo"); await pg.wait_for_timeout(300)
+            ok("4.4 seçimi silmek geri alınabiliyor", await S(pg, "S.items.length") == n_before + 1)
+            await pg.keyboard.press("Escape")
+
+            # ===================== 5. Çerçeve (grup) =====================
+            await add(pg, "add-group"); await pg.keyboard.type("Yazılım", delay=30); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(200)
+            await S(pg, "(()=>{const g=S.items.find(i=>i.type==='group');g.x=200;g.y=180;g.w=420;g.h=300;A.items.rerender(g);A.items.place(g);"
+                        "const n=S.items.find(i=>i.type==='sticker');n.x=300;n.y=280;A.items.place(n);A.touch()})()")
+            await pg.wait_for_timeout(300)
+            st0 = await S(pg, "[S.items.find(i=>i.type==='sticker').x, S.items.find(i=>i.type==='group').title]")
+            hb = await pg.locator(".item.group .g-head").bounding_box()
+            await drag(pg, [(hb["x"] + 15, hb["y"] + 20), (hb["x"] + 215, hb["y"] + 20)], steps=10); await pg.wait_for_timeout(300)
+            st1 = await S(pg, "S.items.find(i=>i.type==='sticker').x")
+            ok("5.1 çerçeve başlığından taşınınca içindeki emoji de geliyor", st0[1] == "Yazılım" and abs(st1 - st0[0] - 200) < 3, (st0, st1))
+            await pg.click(".item.group .g-fold"); await pg.wait_for_timeout(300)
+            hidden = await pg.evaluate("[...document.querySelectorAll('.item.in-folded')].map(e=>e.className)")
+            ok("5.2 katlanınca içindekiler gizleniyor", any("sticker" in c for c in hidden), hidden)
+            await pg.click("#fab"); await pg.click("#search"); await pg.keyboard.type("Yazılım", delay=30); await pg.wait_for_timeout(500)
+            sr = await pg.locator(".search-results").inner_text()
+            ok("5.3 arama çerçeve başlığını buluyor", "Yazılım" in sr, sr[:60])
+            await pg.keyboard.press("Escape"); await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
+            await pg.click(".item.group .g-fold"); await pg.wait_for_timeout(200)
+
+            # ===================== 6. Canlı masaüstü, kısayol, resim, saat, takvim =====================
+            await add(pg, "add-desk"); await pg.wait_for_timeout(1500)
+            dn = await pg.evaluate("[...document.querySelectorAll('.d-name')].map(e=>e.textContent)")
+            ok("6.1 masaüstü alanı masaüstündeki dosyaları gösteriyor", dn == ["Projeler", "Chrome", "rapor.txt"], dn)
+            (DESK / "yeni belge.docx").write_text("y")
+            await pg.wait_for_timeout(5500)
+            dn2 = await pg.evaluate("[...document.querySelectorAll('.d-name')].map(e=>e.textContent)")
+            ok("6.2 masaüstüne yeni kaydedilen dosya birkaç saniyede beliriyor", "yeni belge.docx" in dn2, dn2)
+            imgs = await pg.evaluate("[...document.querySelectorAll('.d-ico img')].filter(i=>i.complete&&i.naturalWidth).length")
+            ok("6.3 masaüstü simgeleri yardımcıdan yükleniyor", imgs >= 3, imgs)
+            await pg.locator(".d-ico", has_text="rapor.txt").click(); await pg.wait_for_timeout(400)
+            ok("6.4 simgeye dokununca dosya açılıyor", "rapor.txt" in log().split("Masaüstünden açıldı")[-1] or "Masaüstünden açıldı: rapor.txt" in log())
+            await add(pg, "add-shortcut"); await pg.wait_for_timeout(600)
+            ok("6.5 dosya/uygulama kısayolu ekleniyor", await S(pg, "S.items.filter(i=>i.type==='shortcut').map(i=>i.name)") == ["rapor.txt"])
+            await add(pg, "add-image"); await pg.wait_for_timeout(1500)
+            im = await S(pg, "S.items.find(i=>i.type==='image')")
+            loaded = await pg.evaluate("(()=>{const i=document.querySelector('.item.image .ph');return i&&i.complete?[i.naturalWidth,i.naturalHeight]:null})()")
+            ok("6.6 resim ekleniyor, küçültülüyor (uzun kenar 1600) ve oranı korunuyor", im and loaded == [1200, 800] and abs(im["ar"] - 800 / 1200) < 0.01, (im, loaded))
+            await add(pg, "add-clock"); await add(pg, "add-calendar")
+            ct = await pg.evaluate("document.querySelector('.c-time').textContent")
+            hm = time.strftime("%H:%M")
+            day = await pg.evaluate("document.querySelector('.cal-day').textContent")
+            ok("6.7 saat şimdiki saati, takvim bugünü gösteriyor", ct in (hm, time.strftime("%H:%M", time.localtime(time.time() - 60))) and day == str(time.localtime().tm_mday), (ct, day))
+            # kilit ekranı: saat çizilmez (resim sabit, saat eskir)
+            lk = await pg.evaluate("""(()=>{const A=__chalkboard;let n=0;const o=CanvasRenderingContext2D.prototype.fillText;
+                CanvasRenderingContext2D.prototype.fillText=function(t,...a){if(String(t)===document.querySelector('.c-time').textContent)n++;return o.call(this,t,...a)};
+                A.composite.renderCanvas();const lock=n;n=0;return A.composite.exportPNG().then(()=>{CanvasRenderingContext2D.prototype.fillText=o;return [lock,n]})})()""")
+            ok("6.8 kilit ekranında saat yok (eskirdi), PNG dışa aktarmada var", lk == [0, 1], lk)
+            # yedek resmi içeriyor ve geri yükleniyor
+            await pg.evaluate("__chalkboard.store.flush()"); await pg.wait_for_timeout(3500)
+            bk = await pg.evaluate("__chalkboard.store.backup.create()")
+            bfile = TMP / "Belgeler" / bk.get("name", "x")
+            bj = json.loads(bfile.read_text(encoding="utf-8")) if bfile.exists() else {}
+            ok("6.9 yedek dosyası tahtadaki resmi içeriyor", im and im["src"] in bj.get("images", {}), list(bj.get("images", {}))[:2])
+            # ===================== 7. Yeniden açılış ve başka tahtada arama =====================
+            await pg.reload(); await ready(pg, True); await pg.wait_for_timeout(1200)
+            kinds = await S(pg, "S.items.map(i=>i.type).sort().join(',')")
+            ok("7.1 yeni öğelerin hepsi yeniden açılışta yerinde", all(k in kinds for k in ["group", "desk", "shortcut", "image", "clock", "calendar"]), kinds)
+            ok("7.2 resim yeniden açılışta yardımcıdan/depodan yükleniyor", await pg.evaluate("(()=>{const i=document.querySelector('.item.image .ph');return !!(i&&i.complete&&i.naturalWidth)})()"))
+            await pg.evaluate("__chalkboard.store.boards.create('İkinci')"); await pg.wait_for_timeout(500)
+            await pg.evaluate("""(()=>{const A=__chalkboard;A.S.items.push({id:'aaaabbbbcccc',type:'note',x:400,y:300,z:2,rot:0,size:'m',color:'#fff27a',title:'Ankara gezisi',text:'bilet al'});A.items.sync();A.touch()})()""")
+            await pg.evaluate("__chalkboard.store.boards.switchTo(__chalkboard.store.boards.list()[0].id)"); await pg.wait_for_timeout(700)
+            await pg.click("#fab"); await pg.click("#search"); await pg.keyboard.type("ANKARA", delay=30); await pg.wait_for_timeout(700)
+            sr = await pg.locator(".search-results").inner_text()
+            await pg.click(".sres"); await pg.wait_for_timeout(900)
+            ok("7.3 arama diğer tahtadakini buluyor (büyük/küçük harf, Türkçe), tıklayınca o tahtaya geçiyor", "İkinci" in sr and await S(pg, "S.name") == "İkinci", sr[:80])
+            # ===================== 8. Boştayken iş yok =====================
+            await pg.evaluate("""(()=>{window.__raf=0;const o=requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>{window.__raf++;return o(f)};return 0})()""")
+            await pg.mouse.move(5, 880); await pg.wait_for_timeout(3000)
+            raf = await pg.evaluate("window.__raf")
+            ok("8.1 saat, takvim ve masaüstü alanı varken boşta ekran karesi çizilmiyor", raf <= 2, raf)
+            await ctx.close()
+            ok("8.2 hiçbir aşamada sayfa hatası yok", not ERRORS, ERRORS[:3])
+            ok("8.3 içerik güvenlik politikası (CSP) ihlali yok", not CSP, CSP[:3])
+            await b.close()
+    finally:
+        stop_helper(); srv.kill()
+    passed = sum(1 for _, r in results if r)
+    print(f"\nSONUÇ: {passed}/{len(results)} geçti   ({TMP})")
+    sys.exit(0 if passed == len(results) else 1)
+
+asyncio.run(main())

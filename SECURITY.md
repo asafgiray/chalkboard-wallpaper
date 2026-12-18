@@ -26,7 +26,8 @@ ve isterseniz adınız teşekkür olarak eklenir.
 
 | Version | Supported |
 |---|---|
-| 4.1.x | ✅ |
+| 4.2.x | ✅ |
+| 4.1.x | ⚠️ security fixes only until 2027-06 |
 | 4.0.x | ⚠️ security fixes only until 2027-03 |
 | < 4 | ❌ (please update / lütfen güncelleyin) |
 
@@ -41,7 +42,11 @@ ve isterseniz adınız teşekkür olarak eklenir.
   (constant-time comparison), otherwise `401`. It rejects cross-site browser requests, limits
   request size, header time and JSON depth, checks file types by content and writes only to its own
   data folder and `Documents\Chalkboard`.
-- Boards, the board index and folder shortcuts are stored **encrypted at rest** with Windows DPAPI
+- The only program the helper starts is File Explorer (`explorer.exe`). It hands Explorer only a
+  folder or file the user picked in a Windows picker, a file that is on the user's desktop at that
+  moment (looked up by an opaque ID, never a path from the page), or a link that is a plain
+  `http`/`https` URL without credentials, quotes or other schemes (notes ask before opening).
+- Boards, the board index, folder/file shortcuts and pictures on boards are stored **encrypted at rest** with Windows DPAPI
   (`CurrentUser` scope plus an application-specific entropy). Plaintext files from older versions,
   including `.bak` copies, are encrypted on first start. Backups (`.chalkboard` files in
   `Documents\Chalkboard`) are intentionally **not** encrypted so they can be restored after a
@@ -54,6 +59,6 @@ ve isterseniz adınız teşekkür olarak eklenir.
 ## Automated checks / Otomatik denetimler
 
 Every commit runs on GitHub Actions: `tests/run_tests.py`, `tests/stress_tests.py`,
-`tests/attack_tests.py`, `tests/setup_tests.py` (Linux) and `tests/windows_smoke.py` (real Windows,
+`tests/feature_tests.py`, `tests/attack_tests.py`, `tests/setup_tests.py` (Linux) and `tests/windows_smoke.py` (real Windows,
 PowerShell 5.1, real DPAPI), plus CodeQL and OpenSSF Scorecard. All GitHub Actions are pinned to
 commit SHAs and test dependencies to hashes; Dependabot proposes updates weekly.

@@ -163,7 +163,7 @@ async def main():
             tx, ty, tb = await center(note.locator(".note-title"))
             await drag(pg, [(tx, ty)] + [(tx - i * 8, ty + i * 6) for i in range(1, 16)])
             bb3 = await note.bounding_box()
-            ok("3.2 not düzenlenirken başlıktan tutup taşınabiliyor", editing == "note-text" and abs(bb3["x"] - bb2["x"] + 120) < 12, (editing, bb2["x"], bb3["x"]))
+            ok("3.2 not düzenlenirken başlıktan tutup taşınabiliyor", "note-text" in editing.split() and abs(bb3["x"] - bb2["x"] + 120) < 12, (editing, bb2["x"], bb3["x"]))
             # sürüklerken yazıların/çizimlerin üstünden geçince takılmıyor: büyük hızlı hareket
             sx, sy, sb = await center(pg.locator(".sticker").first)
             await drag(pg, [(sx, sy)] + [(sx + i * 30, sy + (i % 2) * 40) for i in range(1, 21)])
@@ -311,7 +311,7 @@ async def main():
                 start_helper("h1")
                 c, pg = await newpage(); await pg.wait_for_timeout(1500)
                 hv = await pg.evaluate("[__chalkboard.helper.ok, __chalkboard.helper.version]")
-                ok("10.1 sayfa yardımcıya bağlandı (sürüm 5) ve eşleşti", hv == [True, 5] and "eşleşildi" in helper_log("h1"), hv)
+                ok("10.1 sayfa yardımcıya bağlandı (sürüm 6) ve eşleşti", hv == [True, 6] and "eşleşildi" in helper_log("h1"), hv)
                 await pick(pg, "settings"); await pg.click("#sub .add-folder")      # Klasör ekle
                 await pg.wait_for_timeout(800)
                 fl = await pg.locator(".folder").count()
@@ -333,7 +333,7 @@ async def main():
                 g = await pg.evaluate("[__chalkboard.S.settings.gif.src.slice(0,7), getComputedStyle(document.getElementById('gif')).backgroundImage.slice(0,9)]")
                 ok("10.6 GIF yardımcının seçicisiyle eklendi", g == ["helper:", 'url("blob'], g)
                 st = await pg.locator("#helper-status").inner_text()
-                ok("10.7 ayarlarda yardımcı durumu görünüyor", st.startswith("Bağlı (sürüm 5)"), st)
+                ok("10.7 ayarlarda yardımcı durumu görünüyor", st.startswith("Bağlı (sürüm 6)"), st)
                 await close_menu(pg)
                 await pick(pg, "pen"); await close_menu(pg)
                 await drag(pg, [(300 + i * 10, 820) for i in range(40)])

@@ -9,6 +9,7 @@ import {LIMITS} from './config.js';
 
 const undoStack = [], redoStack = [];
 let bytes = 0;
+let batch = null;                // beginGroup/endGroup arası kayıtlar tek adımda birleşir
 const listeners = new Set();
 
 const size = e => e.bytes || 0;
@@ -18,6 +19,7 @@ function trim() {
 function changed() { for (const f of listeners) f(); }
 
 export function push(entry) {
+  if (batch) { batch.push(entry); return; }
   undoStack.push(entry); bytes += size(entry);
   for (const e of redoStack) bytes -= size(e);
   redoStack.length = 0;
@@ -34,6 +36,17 @@ export async function redo() {
   await e.redo();
   undoStack.push(e); changed();
   return true;
+}
+// Birden fazla değişiklik (ör. tema + çizim renkleri + oklar) tek "Geri al" adımı olsun
+export function beginGroup() { if (!batch) batch = []; }
+export function endGroup() {
+  const list = batch; batch = null;
+  if (!list || !list.length) return;
+  if (list.length === 1) { push(list[0]); return; }
+  const entry = {kind: 'group', get bytes() { return list.reduce((n, e) => n + size(e), 0); },
+    undo: async () => { for (let i = list.length - 1; i >= 0; i--) await list[i].undo(); },
+    redo: async () => { for (const e of list) await e.redo(); }};
+  push(entry);
 }
 export function clear() { undoStack.length = 0; redoStack.length = 0; bytes = 0; changed(); }
 export const canUndo = () => undoStack.length > 0;
@@ -67,5 +80,5 @@ export function commit(before) {
 }
 
 export function init() {
-  app.history = {push, undo, redo, clear, canUndo, canRedo, onChange, snap, commit, stats};
+  app.history = {push, undo, redo, clear, canUndo, canRedo, onChange, snap, commit, stats, beginGroup, endGroup};
 }

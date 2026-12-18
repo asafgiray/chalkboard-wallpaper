@@ -2,24 +2,26 @@
 import {app} from './app.js';
 import {$, $$, h, clamp} from './util.js';
 import {ICONS, TOOL_NAMES, DRAW_TOOLS, PALETTES, NOTE_COLORS, PEN_SIZES, CHALK_SIZES, ERASER_SIZES, ARROW_WIDTHS, MARKER_SIZES,
-        SHAPE_PEN_SIZES, SHAPE_CHALK_SIZES, IDLE_OPTIONS, EMOJI_DEFAULT, EMOJI_CATEGORIES, THEMES, HELPER_MIN_VERSION, LIMITS} from './config.js';
+        SHAPE_PEN_SIZES, SHAPE_CHALK_SIZES, IDLE_OPTIONS, EMOJI_DEFAULT, EMOJI_CATEGORIES, THEMES, HELPER_MIN_VERSION, LIMITS, MENU_TOOLS} from './config.js';
 import * as gesture from './gesture.js';
 import {T, setLang, getLang} from './i18n.js';
 import {attachDedupe} from './dedupe.js';
 
-const TOOLS = [['pen', 'chalk', 'marker', 'eraser'], ['shape', 'note', 'emoji', 'arrow'], ['settings']];
-let ui, fab, eye, panel, tools, sub, ctxEl, toastEl, fileInput, backupInput, chip, undoBtn, redoBtn;
+const TOOLS = [['pen', 'chalk', 'marker', 'eraser'], ['shape', 'note', 'emoji', 'arrow'], ['select', 'add'], ['settings']];
+let ui, fab, eye, panel, tools, sub, ctxEl, toastEl, fileInput, backupInput, imageInput, chip, undoBtn, redoBtn, searchBtn;
+let searchQ = '', searchSeq = 0;
 let emojiMore = false, emojiCat = 0, advOpen = false, restoreOffer = null, renaming = null;
 
 export function init() {
   ui = $('#ui'); fab = $('#fab'); eye = $('#eye'); panel = $('#panel'); tools = $('#tools'); sub = $('#sub'); ctxEl = $('#ctx'); toastEl = $('#toast');
-  chip = $('#board-chip'); undoBtn = $('#undo'); redoBtn = $('#redo');
+  chip = $('#board-chip'); undoBtn = $('#undo'); redoBtn = $('#redo'); searchBtn = $('#search');
   buildStatic();
   fab.addEventListener('click', () => { closeCtx(); panel.hidden ? openMenu() : closeMenu(); });
   eye.addEventListener('click', () => { closeCtx(); setFocus(!app.S.settings.focus); });
   chip.addEventListener('click', () => selectTool(app.S.tool === 'boards' ? null : 'boards'));
-  undoBtn.addEventListener('click', () => app.history.undo());
-  redoBtn.addEventListener('click', () => app.history.redo());
+  undoBtn.addEventListener('click', () => { app.select.clear(); app.history.undo(); });
+  redoBtn.addEventListener('click', () => { app.select.clear(); app.history.redo(); });
+  searchBtn.addEventListener('click', () => selectTool(app.S.tool === 'search' ? null : 'search'));
   tools.addEventListener('click', e => {
     const b = e.target.closest('button[data-tool]'); if (!b) return;
     selectTool(app.S.tool === b.dataset.tool ? null : b.dataset.tool);
@@ -40,13 +42,20 @@ export function init() {
   backupInput = h('input', {type: 'file', accept: '.chalkboard,.json,application/json', hidden: true});
   document.body.append(fileInput, backupInput);
   fileInput.addEventListener('change', onGifFile);
+  imageInput = h('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true});
+  document.body.append(imageInput);
+  imageInput.addEventListener('change', async () => {
+    const f = imageInput.files && imageInput.files[0]; if (!f) return;
+    if (f.size > 25 * 1024 * 1024) { toast(T('Dosya çok büyük (en fazla 25 MB).')); return; }
+    await placeImage(new Uint8Array(await f.arrayBuffer()));
+  });
   backupInput.addEventListener('change', async () => {
     const f = backupInput.files && backupInput.files[0]; if (!f) return;
     if (f.size > 300 * 1024 * 1024) { toast(T('Dosya çok büyük.')); return; }
     offerRestore(await f.text());
   });
   app.ui = {refresh, refreshStatus, openCtx, openCtxAt, closeCtx, toast, undoToast, title, swatchRow, seg, row, textButton, deleteButton,
-            emojiPicker, countEmoji, palette, icon: n => ICONS[n], pickFolder, releaseTool};
+            emojiPicker, countEmoji, palette, icon: n => ICONS[n], pickFolder, releaseTool, hint};
   app.closeMenu = closeMenu;
   app.closeTransient = () => {
     if (closeCtx()) return true;
@@ -69,6 +78,7 @@ function buildStatic() {
   }
   fab.setAttribute('aria-label', T('Menü'));
   undoBtn.innerHTML = ICONS.undo; undoBtn.title = T('Geri al'); undoBtn.setAttribute('aria-label', T('Geri al'));
+  searchBtn.innerHTML = ICONS.search; searchBtn.title = T('Tahtalarda ara'); searchBtn.setAttribute('aria-label', T('Tahtalarda ara'));
   redoBtn.innerHTML = ICONS.redo; redoBtn.title = T('Yinele'); redoBtn.setAttribute('aria-label', T('Yinele'));
 }
 function applySettings() {
@@ -81,7 +91,8 @@ function applySettings() {
 /* ---------------- Araç seçimi, odak modu, kendiliğinden bırakma ---------------- */
 function selectTool(t) {
   const S = app.S;
-  if (t && S.settings.focus && t !== 'settings' && t !== 'boards') setFocus(false, true);
+  if (t && S.settings.focus && !MENU_TOOLS.includes(t)) setFocus(false, true);
+  if (t !== 'select') app.select.clear();
   S.tool = t;
   emojiMore = false; restoreOffer = null; renaming = null;
   refresh(); activity();
@@ -89,6 +100,7 @@ function selectTool(t) {
 export function releaseTool() {
   if (!app.S) return;
   const had = app.S.tool || !panel.hidden;
+  app.select.clear();
   app.S.tool = null; closeMenu(); refresh();
   if (had) fab.animate([{transform: 'scale(1)'}, {transform: 'scale(.88)'}, {transform: 'scale(1)'}], {duration: 260});
 }
@@ -109,7 +121,7 @@ function setFocus(on, quiet) {
   const G = app.S.settings;
   G.focus = !!on;
   document.body.classList.toggle('focus', G.focus);
-  if (G.focus && app.S.tool && app.S.tool !== 'settings' && app.S.tool !== 'boards') app.S.tool = null;
+  if (G.focus && app.S.tool && !MENU_TOOLS.includes(app.S.tool)) app.S.tool = null;
   refresh();
   app.touch(false);
   if (!quiet) toast(G.focus ? T('Odak modu: tahta gizlendi. Göstermek için göz simgesine dokun.') : T('Tahta yeniden görünüyor.'));
@@ -222,6 +234,7 @@ export function refresh() {
   chip.append(h('span', {class: 'dot'}), h('span', {class: 'nm', text: S.name}), h('span', {class: 'car', text: '▾'}));
   chip.title = T('Tahtalar');
   chip.classList.toggle('on', t === 'boards');
+  searchBtn.classList.toggle('on', t === 'search');
   eye.innerHTML = S.settings.focus ? ICONS.eyeOff : ICONS.eye;
   eye.title = S.settings.focus ? T('Tahtayı göster') : T('Odak modu: tahtayı gizle');
   eye.setAttribute('aria-label', eye.title);
@@ -229,7 +242,7 @@ export function refresh() {
   refreshUndo();
   buildSub();
   // buton simgesi: seçili araç + rengi (menü kapalıyken de hangi aracın açık olduğu görünür)
-  const drawing = t && t !== 'settings' && t !== 'boards';
+  const drawing = t && !MENU_TOOLS.includes(t);
   fab.querySelector('.ico').innerHTML = drawing ? ICONS[t] : ICONS.menu;
   fab.title = drawing ? T('Etkin araç: {x} (Esc ile bırak)', {x: T(TOOL_NAMES[t])}) : T('Menü');
   const st = S.settings;
@@ -248,6 +261,7 @@ function buildSub() {
   sub.hidden = !t;
   if (!t) return;
   sub.append(title(T(TOOL_NAMES[t])));
+  sub.dataset.tool = t;
   const save = () => app.touch(false);
   if (t === 'pen' || t === 'chalk') {
     const cfg = st[t];
@@ -290,8 +304,95 @@ function buildSub() {
                seg(ARROW_WIDTHS.map((w, i) => [String(w), [T('İnce'), T('Orta'), T('Kalın')][i]]), String(st.arrow.width), v => { st.arrow.width = +v; refresh(); save(); }),
                seg([['0', T('Düz')], ['1', T('Kıvrık')]], st.arrow.curve ? '1' : '0', v => { st.arrow.curve = v === '1'; refresh(); save(); }),
                hint(T('Bir nottan, emojiden ya da klasörden başlayıp diğerine sürükle: ok ona yapışır. Oka dokun: renk, yön, sil.')));
-  } else if (t === 'boards') buildBoards();
+  } else if (t === 'select') {
+    sub.append(hint(T('Tahtada bir alanın etrafını çiz: içindeki çizimler, notlar ve simgeler seçilir. Sonra sürükleyerek taşı, kopyala, sil ya da bir çerçeveye al.')));
+  } else if (t === 'add') buildAdd();
+  else if (t === 'search') buildSearch();
+  else if (t === 'boards') buildBoards();
   else if (t === 'settings') buildSettings();
+}
+
+/* ---------------- Ekle: resim, saat, takvim, çerçeve, masaüstü, kısayol, klasör ---------------- */
+function buildAdd() {
+  const item = (icon, label, desc, fn, cls = '') => h('button', {class: 'add-item ' + cls, onclick: async () => { await fn(); }},
+    h('span', {class: 'ai-ic', html: icon}), h('span', {class: 'ai-tx'}, h('b', {text: label}), h('small', {text: desc})));
+  const done = () => { selectTool(null); closeMenu(); };
+  sub.append(h('div', {class: 'add-grid'},
+    item(ICONS.desktop, T('Masaüstü alanı'), T('Masaüstündeki dosyalar, canlı'), () => { app.items.addDesk(); app.widgets.startDesk(); done(); }, 'add-desk'),
+    item(ICONS.frame, T('Çerçeve'), T('Grupla, başlık ver, katla'), () => { app.items.addGroup(); done(); }, 'add-group'),
+    item(ICONS.shortcut, T('Kısayol'), T('Dosya ya da uygulama'), addShortcutFlow, 'add-shortcut'),
+    item(ICONS.folder, T('Klasör'), T('Dosya Gezgini\'nde açılır'), async () => { await addFolderFlow(); }, 'add-folder2'),
+    item(ICONS.image, T('Resim'), T('Fotoğraf ya da görsel'), pickImage, 'add-image'),
+    item(ICONS.clock, T('Saat'), T('Tebeşirle dijital saat'), () => { app.items.addClock(); done(); }, 'add-clock'),
+    item(ICONS.calendar, T('Takvim yaprağı'), T('Her gün kendiliğinden koparılır'), () => { app.items.addCalendar(); done(); }, 'add-calendar')));
+  sub.append(hint(T('Öğeler tahtanın ortasına eklenir. Basılı tutunca ayarları açılır.')));
+}
+async function addShortcutFlow() {
+  if (!needHelper(6)) return;
+  toast(T('Dosya seçme penceresi açılıyor…'));
+  try {
+    const r = await app.store.helperApi.pickShortcut();
+    if (r && r.id) { app.items.addShortcut(r); selectTool(null); closeMenu(); return; }
+    if (r && r.error) toast(r.error === 'busy' ? T('Zaten açık bir seçim penceresi var.') : T('Kısayol eklenemedi.'));
+  } catch (_) { toast(T('Yardımcı programa ulaşılamadı.')); }
+}
+async function pickImage() {
+  const H = app.helper;
+  if (H.ok && H.paired && H.version >= 6) {
+    toast(T('Dosya seçme penceresi açılıyor…'));
+    try {
+      const r = await app.store.helperApi.pickImage();
+      if (r && r.bytes) { await placeImage(r.bytes); return; }
+      if (r && r.error) toast(r.error === 'size' ? T('Dosya çok büyük (en fazla 25 MB).') : r.error === 'type' ? T('Yalnız PNG, JPEG, WebP ya da GIF.') : T('Resim eklenemedi.'));
+      return;
+    } catch (_) { /* tarayıcı seçicisine düş */ }
+  }
+  imageInput.value = ''; imageInput.click();
+}
+async function placeImage(bytes) {
+  toast(T('Resim hazırlanıyor…'));
+  try {
+    const r = await app.store.images.add(bytes);
+    if (r.error) { toast(r.error === 'type' ? T('Yalnız PNG, JPEG, WebP ya da GIF.') : T('Resim eklenemedi.')); return; }
+    app.items.addImage(r.id, r.ar);
+    selectTool(null); closeMenu();
+    toast(T('Resim eklendi. Basılı tutarak boyutunu değiştirebilirsin.'));
+  } catch (_) { toast(T('Resim eklenemedi.')); }
+}
+
+/* ---------------- Tahtalarda arama ---------------- */
+function buildSearch() {
+  sub.classList.add('search');
+  const inp = h('input', {type: 'search', class: 'search-input', placeholder: T('Not, liste, kısayol, çerçeve…'), value: searchQ, 'aria-label': T('Ara')});
+  attachDedupe(inp);
+  const list = h('div', {class: 'search-results'});
+  sub.append(inp, list);
+  const run = async () => {
+    const q = inp.value; searchQ = q; const my = ++searchSeq;
+    if (q.trim().length < 2) { list.textContent = ''; list.append(hint(T('En az 2 harf yaz. Tüm tahtalarda aranır.'))); return; }
+    const res = await app.store.search(q);
+    if (my !== searchSeq || !list.isConnected) return;
+    list.textContent = '';
+    if (!res.length) { list.append(hint(T('Bulunamadı.'))); return; }
+    const cur = app.S.id;
+    for (const r of res) {
+      const a = Math.max(0, r.at - 28), snip = (a ? '…' : '') + r.text.slice(a, r.at), hit = r.text.slice(r.at, r.at + r.len),
+            rest = r.text.slice(r.at + r.len, r.at + r.len + 60) + (r.text.length > r.at + r.len + 60 ? '…' : '');
+      list.append(h('button', {class: 'sres', onclick: async () => {
+          if (r.board !== app.S.id) { await app.store.boards.switchTo(r.board); }
+          closeMenu(); selectTool(null);
+          setTimeout(() => app.items.reveal(r.id), 120);
+        }},
+        h('span', {class: 'sr-ic', html: ICONS[{note: 'note', folder: 'folder', group: 'frame', desk: 'desktop', shortcut: 'shortcut'}[r.type] || 'note']}),
+        h('span', {class: 'sr-tx'}, h('span', {class: 'sr-snip'}, snip, h('b', {text: hit}), rest),
+          r.board !== cur ? h('small', {text: r.boardName}) : null)));
+    }
+  };
+  let t = 0;
+  inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 160); });
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { inp.blur(); selectTool(null); } });
+  run();
+  setTimeout(() => { inp.focus(); inp.select(); }, 0);
 }
 
 /* ---------------- Tahtalar ---------------- */
@@ -495,10 +596,27 @@ export function refreshStatus() {
     : T('Bağlı değil. Kalıcı kayıt, klasörler, yedek ve kilit ekranı için Kurulum - Setup.cmd');
 }
 function setTheme(id) {
+  const S = app.S, prev = S.theme; if (prev === id) return;
   const before = app.bg.theme().light;
-  app.S.theme = id;
-  app.bg.apply();
-  app.remapPalette(before, app.bg.theme().light);     // açık/koyu zemin değişti: renkler okunur kalsın
+  const H = app.history;
+  H.beginGroup();
+  const apply = t => { S.theme = t; app.bg.apply(); app.items.themeChanged && app.items.themeChanged(); refresh(); };
+  apply(id);
+  H.push({kind: 'doc', bytes: 64, undo: () => { apply(prev); app.touch(); }, redo: () => { apply(id); app.touch(); }});
+  const isLight = app.bg.theme().light;
+  app.remapPalette(before, isLight);                  // açık/koyu zemin değişti: renkler okunur kalsın
+  if (before !== isLight) {
+    // Mevcut çizimler ve oklar da zemine uyar (aynı "Geri al" adımında)
+    try { app.ink.recolor(isLight); } catch (err) { console.warn('Renk dönüşümü', err); }
+    const snap = H.snap();
+    let n = 0;
+    for (const a of S.arrows) {
+      const m = /^#[0-9a-f]{6}$/i.test(a.color) ? app.ink.mapColor(...[1, 3, 5].map(i => parseInt(a.color.slice(i, i + 2), 16)), isLight) : null;
+      if (m) { a.color = '#' + m.map(v => v.toString(16).padStart(2, '0')).join(''); n++; }
+    }
+    if (n) { app.arrows.renderAll(); H.commit(snap); }
+  }
+  H.endGroup();
   app.touch(); refresh();
 }
 // Açık/koyu zemine geçince seçili renkler karşılık gelen okunur renge döner

@@ -9,10 +9,15 @@
   * Tahtanın güncel görüntüsünü Windows kilit ekranı resmi yapar
   * Senin seçtiğin klasörleri Dosya Gezgini'nde açar (yalnız Windows klasör seçme penceresinden
     senin seçtiklerin; sayfa rastgele bir yol ya da program açtıramaz)
-  * Senin seçtiğin GIF dosyasını duvar kâğıdına verir
+  * Masaüstündeki dosya ve kısayolları (adları ve simgeleri) tahtadaki "Masaüstü alanı"na verir ve
+    dokununca açar; seçme penceresiyle eklediğin dosya/uygulama kısayollarını açar
+    (yalnız o an masaüstünde duranlar ya da senin seçtiklerin; açma işini her zaman Dosya Gezgini yapar)
+  * Nottaki bir bağlantıyı (yalnız http/https) sen "Tarayıcıda aç" deyince varsayılan tarayıcıda açar
+  * Senin seçtiğin GIF dosyasını duvar kâğıdına verir; tahtaya eklediğin resimleri diskte şifreli saklar
 
-  Ne yapmaz: internete bağlanmaz, klavye/fare okumaz, ekran görüntüsü almaz,
-  başka program indirmez ya da çalıştırmaz (Dosya Gezgini hariç).
+  Ne yapmaz: internete bağlanmaz, klavye/fare okumaz, ekran görüntüsü almaz, program indirmez.
+  Kendisi yalnız Dosya Gezgini'ni (explorer.exe) başlatır; masaüstündeki bir kısayolu açmak da
+  Dosya Gezgini'nde çift tıklamakla aynıdır.
 
   Güvenlik:
   * Yalnız 127.0.0.1:51777 (bu bilgisayar) dinlenir.
@@ -28,7 +33,7 @@
   Kapatmak için: "Kaldir - Uninstall.cmd" (ya da helper\uninstall.cmd)
 #>
 $ErrorActionPreference = 'Stop'
-$HelperVersion = 5
+$HelperVersion = 6
 $Port      = 51777
 $Root      = Join-Path $env:LOCALAPPDATA 'ChalkboardWallpaper'
 $DataDir   = Join-Path $Root 'data'
@@ -40,9 +45,11 @@ $PinFile   = Join-Path $DataDir 'origin.txt'
 $IndexFile = Join-Path $DataDir 'index.json'
 $BoardsDir = Join-Path $DataDir 'boards'
 $ConfigFile = Join-Path $DataDir 'config.json'
+$ImagesDir = Join-Path $DataDir 'images'
 $LogFile   = Join-Path $Root 'helper.log'
 New-Item -ItemType Directory -Force -Path $MediaDir | Out-Null
 New-Item -ItemType Directory -Force -Path $BoardsDir | Out-Null
+New-Item -ItemType Directory -Force -Path $ImagesDir | Out-Null
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 
 # Windows arayüz dili: Türkçe ise Türkçe, diğerlerinde İngilizce (pencereler ve duvar kâğıdı için)
@@ -157,7 +164,7 @@ function Write-AtomicBytes([string]$path, [byte[]]$bytes) {
 }
 function Get-Folders { return @(Read-JsonFile $FoldersFile) }
 function Save-Folders($list) {
-    $json = ConvertTo-JsonText @($list | ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name; path = $_.path } })
+    $json = ConvertTo-JsonText @($list | ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name; path = $_.path; kind = $(if ($_.kind -eq 'file') { 'file' } else { 'dir' }) } })
     if (-not $json -or $json -eq 'null') { $json = '[]' }
     Write-Secure $FoldersFile ($Utf8.GetBytes($json))
 }
@@ -167,6 +174,8 @@ function Show-Picker([string]$kind) {
     if ($kind -eq 'folder' -and $env:CHALKBOARD_TEST_PICK_FOLDER) { return $env:CHALKBOARD_TEST_PICK_FOLDER }
     if ($kind -eq 'media' -and $env:CHALKBOARD_TEST_PICK_MEDIA) { return $env:CHALKBOARD_TEST_PICK_MEDIA }
     if ($kind -eq 'backup' -and $env:CHALKBOARD_TEST_PICK_BACKUP) { return $env:CHALKBOARD_TEST_PICK_BACKUP }
+    if ($kind -eq 'file' -and $env:CHALKBOARD_TEST_PICK_FILE) { return $env:CHALKBOARD_TEST_PICK_FILE }
+    if ($kind -eq 'image' -and $env:CHALKBOARD_TEST_PICK_IMAGE) { return $env:CHALKBOARD_TEST_PICK_IMAGE }
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
     $owner = New-Object System.Windows.Forms.Form
@@ -185,6 +194,19 @@ function Show-Picker([string]$kind) {
             $d.Title = (L 'Geri yüklenecek Chalkboard yedeğini seç' 'Choose a Chalkboard backup to restore')
             $d.Filter = (L 'Chalkboard yedeği (*.chalkboard)|*.chalkboard|JSON (*.json)|*.json' 'Chalkboard backup (*.chalkboard)|*.chalkboard|JSON (*.json)|*.json')
             $d.InitialDirectory = (Get-DocsDir)
+            $d.Multiselect = $false
+            if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { return $d.FileName }
+        } elseif ($kind -eq 'file') {
+            $d = New-Object System.Windows.Forms.OpenFileDialog
+            $d.Title = (L 'Tahtaya eklenecek dosya ya da uygulamayı seç' 'Choose a file or app to add to the board')
+            $d.Filter = (L 'Tüm dosyalar (*.*)|*.*' 'All files (*.*)|*.*')
+            $d.DereferenceLinks = $false          # kısayolun (.lnk) kendisi eklensin
+            $d.Multiselect = $false
+            if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { return $d.FileName }
+        } elseif ($kind -eq 'image') {
+            $d = New-Object System.Windows.Forms.OpenFileDialog
+            $d.Title = (L 'Tahtaya eklenecek resmi seç' 'Choose a picture to add to the board')
+            $d.Filter = (L 'Resim (*.png;*.jpg;*.jpeg;*.webp;*.gif)|*.png;*.jpg;*.jpeg;*.webp;*.gif' 'Picture (*.png;*.jpg;*.jpeg;*.webp;*.gif)|*.png;*.jpg;*.jpeg;*.webp;*.gif')
             $d.Multiselect = $false
             if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { return $d.FileName }
         } else {
@@ -343,7 +365,23 @@ function New-Backup([string]$kind) {
         $first = $false
         [void]$sb.Append('{"id":"' + $id + '","state":' + $st + ',"ink":"' + $ink + '"}')
     }
-    [void]$sb.Append(']}')
+    [void]$sb.Append(']')
+    # Tahtalarda kullanılan resimler (4.2+)
+    $ids = @{}
+    foreach ($b in @($ix.boards)) {
+        $jf = Get-BoardFile ([string]$b.id) 'json'
+        if (-not (Test-Path $jf)) { continue }
+        foreach ($m in [regex]::Matches((Read-SecureText $jf), '"src"\s*:\s*"([a-f0-9]{16})"')) { $ids[$m.Groups[1].Value] = $true }
+    }
+    [void]$sb.Append(',"images":{')
+    $first = $true
+    foreach ($id in $ids.Keys) {
+        $f = Get-ImageFile $id; if (-not $f) { continue }
+        if (-not $first) { [void]$sb.Append(',') }
+        $first = $false
+        [void]$sb.Append('"' + $id + '":"' + [Convert]::ToBase64String((Read-Secure $f.FullName)) + '"')
+    }
+    [void]$sb.Append('}}')
     $tmp = "$path.tmp"
     [IO.File]::WriteAllText($tmp, $sb.ToString(), $Utf8)
     Move-Item $tmp $path -Force
@@ -382,11 +420,159 @@ function Optimize-Folders {
     foreach ($f in $files + @(Get-Item $StateFile -ErrorAction SilentlyContinue)) {
         if (-not $f) { continue }
         $txt = ''; try { $txt = Read-SecureText $f.FullName } catch {}
-        foreach ($m in [regex]::Matches([string]$txt, '"fid"\s*:\s*"([a-f0-9]{16})"')) { $used[$m.Groups[1].Value] = $true }
+        foreach ($m in [regex]::Matches([string]$txt, '"(?:fid|lid)"\s*:\s*"([a-f0-9]{16})"')) { $used[$m.Groups[1].Value] = $true }
     }
     $list = @(Get-Folders)
     $keep = @($list | Where-Object { $used.ContainsKey($_.id) })
     if ($keep.Count -ne $list.Count) { Save-Folders $keep; Write-Log "Kullanılmayan $($list.Count - $keep.Count) klasör kaydı temizlendi" }
+}
+
+# Hiçbir tahtada kullanılmayan, 3 günden eski resimleri sil (açılışta bir kez; "Geri al" için kısa süre tutulur)
+function Optimize-Images {
+    $used = @{}
+    foreach ($f in @(Get-ChildItem $BoardsDir -File -Filter '*.json' -ErrorAction SilentlyContinue)) {
+        $txt = ''; try { $txt = Read-SecureText $f.FullName } catch {}
+        foreach ($m in [regex]::Matches([string]$txt, '"src"\s*:\s*"([a-f0-9]{16})"')) { $used[$m.Groups[1].Value] = $true }
+    }
+    $n = 0
+    foreach ($f in @(Get-ChildItem $ImagesDir -File -ErrorAction SilentlyContinue)) {
+        $id = [IO.Path]::GetFileNameWithoutExtension($f.Name)
+        if (-not $used.ContainsKey($id) -and ((Get-Date) - $f.LastWriteTime).TotalDays -gt 3) { Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue; $n++ }
+    }
+    if ($n) { Write-Log "Kullanılmayan $n resim silindi" }
+}
+function Get-ImageFile([string]$id) {
+    return (Get-ChildItem $ImagesDir -File -Filter "$id.*" -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(png|jpg)$' } | Select-Object -First 1)
+}
+
+# ---------- Masaüstü ve kısayollar ----------
+function Get-PathId([string]$p) {
+    $h = [Security.Cryptography.SHA256]::Create().ComputeHash($Utf8.GetBytes($p.ToLowerInvariant()))
+    return (($h[0..7] | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+function Get-DesktopDirs {
+    if ($env:CHALKBOARD_TEST_DESKTOP) { return @($env:CHALKBOARD_TEST_DESKTOP) }
+    $d = @()
+    foreach ($k in 'Desktop', 'CommonDesktopDirectory') {
+        try { $p = [Environment]::GetFolderPath($k); if ($p -and [IO.Directory]::Exists($p) -and $d -notcontains $p) { $d += $p } } catch {}
+    }
+    return $d
+}
+# Masaüstündeki görünür dosya ve klasörler (gizli/sistem dosyaları hariç, en fazla 400)
+function Get-DesktopItems {
+    $out = New-Object System.Collections.ArrayList
+    foreach ($dir in @(Get-DesktopDirs)) {
+        try { $entries = @([IO.DirectoryInfo]::new($dir).GetFileSystemInfos()) } catch { continue }
+        foreach ($e in $entries) {
+            if ((([int]$e.Attributes) -band 6) -ne 0) { continue }                    # Gizli (2) ya da Sistem (4)
+            if ($e.Name -ieq 'desktop.ini' -or $e.Name -ieq 'thumbs.db' -or $e.Name.StartsWith('~$')) { continue }
+            $isDir = (([int]$e.Attributes) -band 16) -ne 0
+            $ext = if ($isDir) { '' } else { $e.Extension.TrimStart('.').ToLowerInvariant() }
+            $kind = if ($isDir) { 'folder' } elseif ($ext -eq 'lnk') { 'link' } elseif ($ext -eq 'url') { 'url' } elseif ($ext -eq 'exe') { 'app' } else { 'file' }
+            $name = if ($kind -eq 'link' -or $kind -eq 'url') { [IO.Path]::GetFileNameWithoutExtension($e.Name) } else { $e.Name }
+            [void]$out.Add([pscustomobject]@{ id = (Get-PathId $e.FullName); name = $name; kind = $kind; ext = $ext; m = [string]$e.LastWriteTimeUtc.Ticks; path = $e.FullName })
+            if ($out.Count -ge 400) { break }
+        }
+    }
+    return @($out | Sort-Object @{ Expression = { if ($_.kind -eq 'folder') { 0 } else { 1 } } }, @{ Expression = { $_.name } })
+}
+function Get-DesktopRev($items) {
+    $t = ($items | ForEach-Object { $_.id + ':' + $_.m + ':' + $_.name }) -join '|'
+    $h = [Security.Cryptography.SHA256]::Create().ComputeHash($Utf8.GetBytes([string]$t))
+    return (($h[0..7] | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+# Yalnız Dosya Gezgini başlatılır; dosyayı Windows'un kendi ilişkilendirmesiyle o açar
+function Open-WithExplorer([string]$target) {
+    if ($env:CHALKBOARD_TEST_NOOPEN) { Write-Log "TEST açılacaktı: $target"; return }
+    Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $target + '"')
+}
+
+# Simgeler: Windows'un kendi küçük resmi (WinRT), olmazsa ilişkili simge (System.Drawing)
+$script:ThumbReady = $false
+$script:DrawingReady = $false
+function Resolve-WinRT([string]$type, [string[]]$asms) {
+    foreach ($a in $asms) { try { $t = [Type]::GetType("$type, $a, ContentType=WindowsRuntime"); if ($t) { return $t } } catch {} }
+    return $null
+}
+if ($LockScreenReady -and -not $env:CHALKBOARD_TEST_NO_THUMBS) {
+    try {
+        $script:TFolder = Resolve-WinRT 'Windows.Storage.StorageFolder' @('Windows.Storage', 'Windows.Foundation')
+        $script:TMode = Resolve-WinRT 'Windows.Storage.FileProperties.ThumbnailMode' @('Windows.Storage', 'Windows.Foundation')
+        $script:TOpts = Resolve-WinRT 'Windows.Storage.FileProperties.ThumbnailOptions' @('Windows.Storage', 'Windows.Foundation')
+        $script:TThumb = Resolve-WinRT 'Windows.Storage.FileProperties.StorageItemThumbnail' @('Windows.Storage', 'Windows.Foundation')
+        $script:TDec = Resolve-WinRT 'Windows.Graphics.Imaging.BitmapDecoder' @('Windows.Graphics', 'Windows.Graphics.Imaging', 'Windows.Foundation')
+        $script:TEnc = Resolve-WinRT 'Windows.Graphics.Imaging.BitmapEncoder' @('Windows.Graphics', 'Windows.Graphics.Imaging', 'Windows.Foundation')
+        $script:TSoft = Resolve-WinRT 'Windows.Graphics.Imaging.SoftwareBitmap' @('Windows.Graphics', 'Windows.Graphics.Imaging', 'Windows.Foundation')
+        $script:TFmt = Resolve-WinRT 'Windows.Graphics.Imaging.BitmapPixelFormat' @('Windows.Graphics', 'Windows.Graphics.Imaging', 'Windows.Foundation')
+        $script:TAlpha = Resolve-WinRT 'Windows.Graphics.Imaging.BitmapAlphaMode' @('Windows.Graphics', 'Windows.Graphics.Imaging', 'Windows.Foundation')
+        $script:TMem = Resolve-WinRT 'Windows.Storage.Streams.InMemoryRandomAccessStream' @('Windows.Storage.Streams', 'Windows.Storage', 'Windows.Foundation')
+        $script:TReader = Resolve-WinRT 'Windows.Storage.Streams.DataReader' @('Windows.Storage.Streams', 'Windows.Storage', 'Windows.Foundation')
+        if ($script:TFolder -and $script:TMode -and $script:TDec -and $script:TEnc -and $script:TMem -and $script:TReader) { $script:ThumbReady = $true }
+    } catch { Write-Log "Simge (WinRT) kullanılamıyor: $($_.Exception.Message)" }
+}
+# System.Drawing yalnız Windows'ta (türler metinle aranır: başka sistemlerde betik yüklenirken hata vermesin)
+if ($env:OS -eq 'Windows_NT' -and -not $env:CHALKBOARD_TEST_NO_THUMBS) {
+    try { Add-Type -AssemblyName System.Drawing -ErrorAction Stop; $script:IconType = 'System.Drawing.Icon' -as [type]; $script:PngFormat = ('System.Drawing.Imaging.ImageFormat' -as [type])::Png; $script:DrawingReady = [bool]$script:IconType } catch {}
+}
+function Get-ThumbPng([string]$path, [bool]$isDir) {
+    if ($isDir) { $item = Wait-Op ($script:TFolder::GetFolderFromPathAsync($path)) $script:TFolder }
+    else { $sf = 'Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime' -as [type]; $item = Wait-Op ($sf::GetFileFromPathAsync($path)) $sf }
+    $thumb = Wait-Op ($item.GetThumbnailAsync($script:TMode::SingleItem, 96, $script:TOpts::ResizeThumbnail)) $script:TThumb
+    if (-not $thumb) { return $null }
+    try {
+        $dec = Wait-Op ($script:TDec::CreateAsync($thumb)) $script:TDec
+        $sb = Wait-Op ($dec.GetSoftwareBitmapAsync($script:TFmt::Bgra8, $script:TAlpha::Premultiplied)) $script:TSoft
+        $mem = New-Object $script:TMem
+        $enc = Wait-Op ($script:TEnc::CreateAsync($script:TEnc::PngEncoderId, $mem)) $script:TEnc
+        $enc.SetSoftwareBitmap($sb)
+        Wait-Action ($enc.FlushAsync())
+        $size = [uint32]$mem.Size
+        if ($size -lt 8 -or $size -gt 2MB) { return $null }
+        $reader = New-Object $script:TReader ($mem.GetInputStreamAt(0))
+        $null = Wait-Op ($reader.LoadAsync($size)) ([uint32])
+        $bytes = New-Object byte[] $size
+        $reader.ReadBytes($bytes)
+        return ,$bytes
+    } finally { try { $thumb.Dispose() } catch {} }
+}
+$script:IconCache = @{}
+function Get-IconPng([string]$path) {
+    if ($env:CHALKBOARD_TEST_ICON) { return ,([IO.File]::ReadAllBytes($env:CHALKBOARD_TEST_ICON)) }
+    $isDir = [IO.Directory]::Exists($path)
+    if (-not $isDir -and -not [IO.File]::Exists($path)) { return $null }
+    $stamp = if ($isDir) { [IO.Directory]::GetLastWriteTimeUtc($path).Ticks } else { [IO.File]::GetLastWriteTimeUtc($path).Ticks }
+    $key = "$path|$stamp"
+    if ($script:IconCache.ContainsKey($key)) { return ,$script:IconCache[$key] }
+    $bytes = $null
+    if ($script:ThumbReady) { try { $bytes = Get-ThumbPng $path $isDir } catch { $bytes = $null } }
+    if (-not $bytes -and $script:DrawingReady -and -not $isDir) {
+        try {
+            $ico = $script:IconType::ExtractAssociatedIcon($path)
+            if ($ico) {
+                $bmp = $ico.ToBitmap(); $ms = New-Object IO.MemoryStream
+                $bmp.Save($ms, $script:PngFormat); $bytes = $ms.ToArray()
+                $bmp.Dispose(); $ico.Dispose()
+            }
+        } catch { $bytes = $null }
+    }
+    if ($bytes) {
+        if ($script:IconCache.Count -gt 400) { $script:IconCache.Clear() }
+        $script:IconCache[$key] = $bytes
+    }
+    return ,$bytes
+}
+function Find-Shortcut([string]$id) {
+    if ($id -notmatch '^[a-f0-9]{16}$') { return $null }
+    return (Get-Folders | Where-Object { $_.id -eq $id -and $_.kind -eq 'file' } | Select-Object -First 1)
+}
+# Bağlantı: yalnız http/https, kullanıcı adı/şifre içermeyen, boşluksuz mutlak adres
+function Test-SafeUrl([string]$u) {
+    if (-not $u -or $u.Length -gt 2048 -or $u -notmatch '^https?://[^\s"<>`\\^{}|]+$') { return $false }
+    $uri = $null
+    if (-not [Uri]::TryCreate($u, [UriKind]::Absolute, [ref]$uri)) { return $false }
+    if ($uri.Scheme -ne 'http' -and $uri.Scheme -ne 'https') { return $false }
+    if ($uri.UserInfo) { return $false }
+    return $true
 }
 
 # ---------- Erişim denetimi ----------
@@ -435,6 +621,7 @@ function Get-BodyLimit([string]$route) {
         'POST /board/*'  { return 8MB }
         'POST /index'    { return 1MB }
         'POST /export/png' { return 80MB }
+        'POST /image/*'  { return 12MB }
         default          { return 8KB }
     }
 }
@@ -491,7 +678,11 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
     # 3) Gövde (yola göre sınır)
     $route = "$method $path"
     if ($method -eq 'GET' -and $path -like '/media/*') { $route = 'GET /media/*' }
-    $boardId = $null
+    $boardId = $null; $itemId = $null
+    $icm = [regex]::Match($path, '^/(desktop|shortcut)/icon/([a-f0-9]{16})$')
+    if ($icm.Success) { $route = "$method /" + $icm.Groups[1].Value + '/icon/*'; $itemId = $icm.Groups[2].Value }
+    $imm = [regex]::Match($path, '^/image/([a-f0-9]{16})$')
+    if ($imm.Success) { $route = "$method /image/*"; $itemId = $imm.Groups[1].Value }
     $bm = [regex]::Match($path, '^/board/([a-z0-9]{8,32})(/ink|/delete)?$')
     if ($bm.Success) { $boardId = $bm.Groups[1].Value; $route = "$method /board/*" + $bm.Groups[2].Value }
     elseif ($path -like '/board/*') { Send-Response $stream 400 (Json '{"error":"id"}'); return }
@@ -517,7 +708,8 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
 
     switch ($route) {
         'GET /ping' {
-            Send-Response $stream 200 (Json ('{"ok":true,"version":' + $HelperVersion + ',"lockscreen":' + $LockScreenReady.ToString().ToLower() + ',"lang":"' + $UiLang + '","enc":"' + $script:Enc + '"}'))
+            $icons = if ($script:ThumbReady) { 'winrt' } elseif ($script:DrawingReady) { 'drawing' } else { 'none' }
+            Send-Response $stream 200 (Json ('{"ok":true,"version":' + $HelperVersion + ',"lockscreen":' + $LockScreenReady.ToString().ToLower() + ',"lang":"' + $UiLang + '","enc":"' + $script:Enc + '","icons":"' + $icons + '"}'))
         }
         'POST /pair' {
             # Anahtar yalnız eşleşmiş duvar kâğıdına verilir (Origin zorunlu; yerel araçlar ve yabancı siteler alamaz)
@@ -698,6 +890,93 @@ function Handle-Client([System.Net.Sockets.TcpClient]$client) {
             if (-not $mime) { Send-Response $stream 404 (Json '{}'); break }
             Send-Response $stream 200 ([IO.File]::ReadAllBytes($file.FullName)) $mime
         }
+        'GET /desktop' {
+            $items = @(Get-DesktopItems)
+            $rev = Get-DesktopRev $items
+            $qr = [regex]::Match($query, '(^|&)rev=([a-f0-9]{16})')
+            if ($qr.Success -and $qr.Groups[2].Value -eq $rev) { Send-Response $stream 200 (Json ('{"rev":"' + $rev + '","same":true}')); break }
+            $list = @($items | ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name; kind = $_.kind; ext = $_.ext; m = $_.m } })
+            $json = '{"rev":"' + $rev + '","items":' + $(if ($list.Count) { ConvertTo-Json -InputObject $list -Compress -Depth 3 } else { '[]' }) + '}'
+            Send-Response $stream 200 (Json $json)
+        }
+        'POST /desktop/open' {
+            $id = $null
+            try { $id = (ConvertFrom-SafeJson ($Utf8.GetString($body))).id } catch {}
+            if ($id -notmatch '^[a-f0-9]{16}$') { Send-Response $stream 400 (Json '{"ok":false}'); break }
+            # Yalnız şu an masaüstünde duran bir dosya/klasör açılır
+            $hit = Get-DesktopItems | Where-Object { $_.id -eq $id } | Select-Object -First 1
+            if (-not $hit) { Send-Response $stream 404 (Json '{"ok":false}'); break }
+            Open-WithExplorer $hit.path
+            Write-Log "Masaüstünden açıldı: $($hit.name)"
+            Send-Response $stream 200 (Json '{"ok":true}')
+        }
+        'GET /desktop/icon/*' {
+            $hit = Get-DesktopItems | Where-Object { $_.id -eq $itemId } | Select-Object -First 1
+            $png = if ($hit) { Get-IconPng $hit.path } else { $null }
+            if ($png -and (Get-ImageType $png) -eq 'png') { Send-Response $stream 200 $png 'image/png' } else { Send-Response $stream 404 (Json '{}') }
+        }
+        'POST /shortcut/pick' {
+            $p = Show-Picker 'file'
+            if (-not $p) { Send-Response $stream 200 (Json '{"cancel":true}'); break }
+            if (-not [IO.File]::Exists($p)) { Send-Response $stream 200 (Json '{"error":"missing"}'); break }
+            $list = @(Get-Folders)
+            $hit = $list | Where-Object { $_.path -eq $p -and $_.kind -eq 'file' } | Select-Object -First 1
+            if (-not $hit) {
+                $hit = [pscustomobject]@{ id = (New-Id); name = [IO.Path]::GetFileName($p); path = $p; kind = 'file' }
+                $list += $hit
+                if ($list.Count -gt 300) { $list = $list[($list.Count - 300)..($list.Count - 1)] }
+                Save-Folders $list
+                Write-Log "Kısayol eklendi: $p"
+            }
+            $ext = [IO.Path]::GetExtension($p).TrimStart('.').ToLowerInvariant()
+            $kind = if ($ext -eq 'lnk') { 'link' } elseif ($ext -eq 'url') { 'url' } elseif ($ext -eq 'exe') { 'app' } else { 'file' }
+            $nm = if ($kind -eq 'file') { [IO.Path]::GetFileName($p) } else { [IO.Path]::GetFileNameWithoutExtension($p) }
+            Send-Response $stream 200 (Json (ConvertTo-JsonText ([pscustomobject]@{ id = $hit.id; name = $nm; kind = $kind; ext = $ext })))
+        }
+        'POST /shortcut/open' {
+            $id = $null
+            try { $id = (ConvertFrom-SafeJson ($Utf8.GetString($body))).id } catch {}
+            $f = Find-Shortcut ([string]$id)
+            if (-not $f -or -not [IO.File]::Exists($f.path)) { Send-Response $stream 404 (Json '{"ok":false}'); break }
+            Open-WithExplorer $f.path
+            Send-Response $stream 200 (Json '{"ok":true}')
+        }
+        'GET /shortcut/icon/*' {
+            $f = Find-Shortcut $itemId
+            $png = if ($f) { Get-IconPng $f.path } else { $null }
+            if ($png -and (Get-ImageType $png) -eq 'png') { Send-Response $stream 200 $png 'image/png' } else { Send-Response $stream 404 (Json '{}') }
+        }
+        'POST /link/open' {
+            $u = $null
+            try { $u = [string](ConvertFrom-SafeJson ($Utf8.GetString($body))).url } catch {}
+            if (-not (Test-SafeUrl $u)) { Send-Response $stream 400 (Json '{"ok":false}'); break }
+            Open-WithExplorer $u
+            Send-Response $stream 200 (Json '{"ok":true}')
+        }
+        'POST /image/pick' {
+            $p = Show-Picker 'image'
+            if (-not $p) { Send-Response $stream 200 (Json '{"cancel":true}'); break }
+            $fi = New-Object IO.FileInfo $p
+            if (-not $fi.Exists) { Send-Response $stream 200 (Json '{"error":"missing"}'); break }
+            if ($fi.Length -gt 25MB) { Send-Response $stream 200 (Json '{"error":"size"}'); break }
+            $bytes = [IO.File]::ReadAllBytes($p)
+            $t = Get-ImageType $bytes
+            if (-not $t) { Send-Response $stream 200 (Json '{"error":"type"}'); break }
+            Send-Response $stream 200 $bytes ("image/" + $(if ($t -eq 'jpg') { 'jpeg' } else { $t }))
+        }
+        'POST /image/*' {
+            $t = Get-ImageType $body
+            if ($t -ne 'png' -and $t -ne 'jpg') { Send-Response $stream 400 (Json '{"ok":false}'); break }
+            Get-ChildItem $ImagesDir -File -Filter "$itemId.*" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+            Write-Secure (Join-Path $ImagesDir "$itemId.$t") $body
+            Send-Response $stream 200 (Json '{"ok":true}')
+        }
+        'GET /image/*' {
+            $f = Get-ImageFile $itemId
+            if (-not $f) { Send-Response $stream 404 (Json '{}'); break }
+            $b = Read-Secure $f.FullName
+            Send-Response $stream 200 $b $(if ($f.Extension -eq '.png') { 'image/png' } else { 'image/jpeg' })
+        }
         'POST /quit' {
             # Yalnız yerel betikler (install/uninstall) kapatabilir
             if ($access -ne 'local') { Send-Response $stream 403 (Json '{"error":"origin"}'); break }
@@ -713,6 +992,7 @@ try { $listener.Start() } catch { Write-Log "Port $Port açılamadı: $($_.Excep
 Write-Log "Başladı (sürüm $HelperVersion, port $Port, kilit ekranı: $LockScreenReady, dil: $UiLang, şifreleme: $($script:Enc))"
 try { Protect-ExistingFiles } catch { Write-Log "Şifreleme hatası: $($_.Exception.Message)" }
 try { Optimize-Folders } catch { Write-Log "Klasör temizliği: $($_.Exception.Message)" }
+try { Optimize-Images } catch { Write-Log "Resim temizliği: $($_.Exception.Message)" }
 
 while (-not $script:Quit) {
     try {

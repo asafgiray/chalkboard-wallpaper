@@ -32,7 +32,12 @@ Write and draw right on your desktop, stick notes and to-do lists, connect them 
 ### Features
 
 - ✏️ **Draw:** pen, chalk, highlighter and eraser, plus **boxes, circles and straight lines** (lines snap to 0°/45°/90°).
-- 🗒️ **Sticky notes and to-do lists:** a title and a body, 6 paper colors, 3 sizes, tick-off checklists.
+- 🖥️ **Desktop area:** the files and shortcuts on your desktop, with their real icons, in a chalk frame on the board. Save something to the desktop and it shows up there; tap to open. You can keep Windows' desktop icons hidden.
+- 🪢 **Lasso:** draw around anything (drawings too) to move, copy, delete it or put it in a frame.
+- 🖼️ **Chalk frames:** group notes, folders and shortcuts under a title (say, *Code*). Drag the title and everything inside comes along; resize or fold it.
+- 🗒️ **Sticky notes and to-do lists:** a title and a body, 6 paper colors, 3 sizes, tick-off checklists. **Bold, italic, strikethrough, highlight, headings and bullets**, three text sizes, and links that open in your browser.
+- 🔎 **Search all your boards** at once.
+- 📷 **Pictures, file and app shortcuts, a chalk clock and a tear-off daily calendar.**
 - 😀 **500+ emoji stickers** that look cut out of paper, with your most used ones on top.
 - ↗️ **Magnetic arrows** that snap to notes and follow them when you move them.
 - 🗂️ **Up to 10 boards** (Work, Home, Study…), each with its own drawings, notes and background.
@@ -42,7 +47,7 @@ Write and draw right on your desktop, stick notes and to-do lists, connect them 
 - 📁 **Folder shortcuts** on the board that open in File Explorer.
 - 🔒 **Lock screen:** press `Win + L` and your board is there.
 - 🖥️🖥️ **Two monitors:** one board across both screens. Unplug a monitor and everything still fits on one screen.
-- 🎨 **7 backgrounds** (blackboard, green board, dark grid, grid, lined and dotted paper, corkboard) and an optional **transparent GIF** layer.
+- 🎨 **7 backgrounds** (blackboard, green board, dark grid, grid, lined and dotted paper, corkboard) and an optional **transparent GIF** layer. Switch between dark and light and your drawings change colour so they stay readable.
 - 🌍 **English and Turkish.** It follows your Windows language, and you can change it in Settings.
 - 🪶 **Light on your PC.** It does no work while idle and pauses itself when a game or video is full screen. Nothing leaves your computer: no account, no internet.
 
@@ -89,6 +94,9 @@ When it's done, click the button at the top left of your desktop.
 | 🗒️ Note | Tap the board to stick a note. Choose **Text** or **To-do**. |
 | 😀 Emoji | Tap the board to stick an emoji. |
 | ↗️ Arrow | Drag from one note, emoji or folder to another one. |
+| 🪢 Lasso | Draw around drawings and items, then drag to move them, or copy, delete or frame them. |
+| ➕ Add | Desktop area, frame, file or app shortcut, folder, picture, clock, tear-off calendar. |
+| 🔎 Search (top of the menu) | Finds notes, lists, shortcuts and frames on all your boards. |
 | ⚙️ Settings | Background, folders, backup, language, advanced options. |
 
 - **Press and hold** a note, emoji or folder to change its color or size, **pin** it, turn a note into a to-do list, or delete it.
@@ -118,10 +126,11 @@ The wallpaper itself is a web page, and web pages can't touch your files. The sm
 | Drawing, notes, boards, undo… | ✅ | ✅ |
 | Boards survive restarts | ⚠️ only if Lively's *Disk cache* is on | ✅ always (saved to disk) |
 | Folder shortcuts | ❌ | ✅ |
+| Desktop area, file/app shortcuts, opening links | ❌ | ✅ |
 | Lock screen shows your board | ❌ | ✅ |
 | Backups and PNGs in `Documents\Chalkboard`, weekly auto backup | ❌ (Downloads only) | ✅ |
 
-It only listens on `127.0.0.1` (your own PC), never connects to the internet, doesn't read your keyboard or screen, and only accepts requests from the Chalkboard wallpaper it paired with. It saves boards in `%LOCALAPPDATA%\ChalkboardWallpaper`, **encrypted** with your Windows account (DPAPI), so other users of the PC, or someone who copies the files, can't read them. Backups in `Documents\Chalkboard` are deliberately not encrypted, so you can restore them after reinstalling Windows or on another PC. To remove the helper, double-click **`Kaldir - Uninstall`**. Your boards and backups are kept.
+It only listens on `127.0.0.1` (your own PC), never connects to the internet, doesn't read your keyboard or screen, and only accepts requests from the Chalkboard wallpaper it paired with. It can only open files that are on your desktop right now or that you picked yourself in a Windows file picker, and the opening is always done by File Explorer, exactly like a double-click. Links from notes open only if they are plain `http`/`https` addresses, and only after you confirm. It saves boards and pictures in `%LOCALAPPDATA%\ChalkboardWallpaper`, **encrypted** with your Windows account (DPAPI), so other users of the PC, or someone who copies the files, can't read them. Backups in `Documents\Chalkboard` are deliberately not encrypted, so you can restore them after reinstalling Windows or on another PC. To remove the helper, double-click **`Kaldir - Uninstall`**. Your boards and backups are kept.
 
 ### FAQ and troubleshooting
 
@@ -147,7 +156,7 @@ Download the new **Setup zip** and run **`Kurulum - Setup`** again. It updates t
 - Everything it loads (saved boards, backup files) is validated. Text is always shown as plain text, so HTML and scripts never run.
 - The helper checks the Host header (against DNS rebinding), pairs with one wallpaper and gives it a **secret key that changes every time it starts**; requests without the key are refused. It limits request sizes, checks file types by content, and opens only folders you picked yourself in the Windows folder picker.
 - Boards on disk are **encrypted** with your Windows account (DPAPI). The page itself uses no inline scripts or inline styles.
-- Every commit runs **200+ automated tests** on Linux and Windows ([Tests](https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml)), plus CodeQL and [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/asafgiray/chalkboard-wallpaper). The project meets the [OpenSSF Best Practices](https://www.bestpractices.dev/projects/18342) passing criteria.
+- Every commit runs **250+ automated tests** on Linux and Windows ([Tests](https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml)), plus CodeQL and [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/asafgiray/chalkboard-wallpaper). The project meets the [OpenSSF Best Practices](https://www.bestpractices.dev/projects/18342) passing criteria.
 
 ---
 
@@ -159,7 +168,12 @@ Masaüstüne doğrudan yaz ve çiz, yapışkan notlar ve yapılacaklar listeleri
 ### Özellikler
 
 - ✏️ **Çiz:** kalem, tebeşir, fosforlu kalem ve silgi; ayrıca **kutu, daire ve düz çizgi** (çizgi 0°/45°/90°'ye kendiliğinden oturur).
-- 🗒️ **Yapışkan not ve yapılacaklar listesi:** başlık ve içerik, 6 kâğıt rengi, 3 boyut, tik atılan listeler.
+- 🖥️ **Masaüstü alanı:** masaüstündeki dosya ve kısayollar, gerçek simgeleriyle tahtada bir tebeşir çerçevenin içinde. Masaüstüne bir şey kaydedince orada da belirir; dokununca açılır. Windows'un masaüstü simgeleri gizli kalabilir.
+- 🪢 **Kement:** bir alanın etrafını çiz (çizimler dahil); taşı, kopyala, sil ya da bir çerçeveye al.
+- 🖼️ **Tebeşir çerçeveler:** notları, klasörleri ve kısayolları bir başlık altında topla (ör. *Yazılım*). Başlığından tutup taşıyınca içindeki her şey gelir; boyutlandır ya da katla.
+- 🗒️ **Yapışkan not ve yapılacaklar listesi:** başlık ve içerik, 6 kâğıt rengi, 3 boyut, tik atılan listeler. **Kalın, italik, üstü çizili, fosforlu vurgu, başlık ve madde işareti**, üç yazı boyutu; nottaki bağlantılar tarayıcıda açılır.
+- 🔎 **Tüm tahtalarında ara.**
+- 📷 **Resim, dosya ve uygulama kısayolu, tebeşir saat ve günlük koparılan takvim yaprağı.**
 - 😀 **500'den fazla emoji çıkartma:** kâğıttan kesilmiş gibi, en sık kullandıkların en üstte.
 - ↗️ **Mıknatıslı oklar:** notlara yapışır, not taşınınca peşinden gelir.
 - 🗂️ **10 tahtaya kadar** (İş, Ev, Ders…): her birinin kendi çizimi, notları ve arka planı vardır.
@@ -169,7 +183,7 @@ Masaüstüne doğrudan yaz ve çiz, yapışkan notlar ve yapılacaklar listeleri
 - 📁 **Klasör kısayolları:** tahtadaki simgeye dokununca klasör Dosya Gezgini'nde açılır.
 - 🔒 **Kilit ekranı:** `Win + L`'ye bastığında tahtan orada.
 - 🖥️🖥️ **Çift ekran:** iki ekran tek bir tahta olur. Monitörü çıkarınca her şey tek ekrana sığar.
-- 🎨 **7 arka plan** (kara tahta, yeşil tahta, koyu kareli, kareli, çizgili ve noktalı defter, mantar pano) ve isteğe bağlı **saydam GIF** katmanı.
+- 🎨 **7 arka plan** (kara tahta, yeşil tahta, koyu kareli, kareli, çizgili ve noktalı defter, mantar pano) ve isteğe bağlı **saydam GIF** katmanı. Koyu ve açık zemin arasında geçince çizimlerin rengi de değişir, okunur kalır.
 - 🌍 **Türkçe ve İngilizce:** Windows'un diline göre açılır, Ayarlar'dan değiştirilebilir.
 - 🪶 **Bilgisayarı yormaz.** Boştayken iş yapmaz; oyun ya da video tam ekrandayken kendini duraklatır. Hiçbir şey bilgisayarından çıkmaz: hesap yok, internet yok.
 
@@ -216,6 +230,9 @@ Bitince masaüstünün sol üstündeki düğmeye tıkla.
 | 🗒️ Not | Tahtaya dokun, not yapışsın. **Metin** ya da **Yapılacaklar** seç. |
 | 😀 Emoji | Tahtaya dokun, çıkartma yapışsın. |
 | ↗️ Ok | Bir nottan, emojiden ya da klasörden diğerine sürükle. |
+| 🪢 Kement | Çizimlerin ve öğelerin etrafını çiz; sürükleyerek taşı, kopyala, sil ya da çerçeveye al. |
+| ➕ Ekle | Masaüstü alanı, çerçeve, dosya/uygulama kısayolu, klasör, resim, saat, takvim yaprağı. |
+| 🔎 Ara (menünün üstünde) | Tüm tahtalarındaki notları, listeleri, kısayolları ve çerçeveleri bulur. |
 | ⚙️ Ayarlar | Arka plan, klasörler, yedek, dil, gelişmiş ayarlar. |
 
 - Not, emoji ya da klasörü **basılı tut**: renk, boyut, **sabitle**, notu yapılacaklar listesine çevir, sil.
@@ -246,10 +263,11 @@ Duvar kâğıdının kendisi bir web sayfasıdır ve web sayfaları dosyalarına
 | Çizim, not, tahtalar, geri al… | ✅ | ✅ |
 | Tahtalar yeniden başlatmada kaybolmaz | ⚠️ yalnız Lively'de *Disk önbelleği* açıksa | ✅ her zaman (diske kaydedilir) |
 | Klasör kısayolları | ❌ | ✅ |
+| Masaüstü alanı, dosya/uygulama kısayolları, bağlantıları açma | ❌ | ✅ |
 | Kilit ekranında tahta | ❌ | ✅ |
 | `Belgeler\Chalkboard`'a yedek ve PNG, haftalık otomatik yedek | ❌ (yalnız İndirilenler) | ✅ |
 
-Yalnız `127.0.0.1`'i (kendi bilgisayarın) dinler, internete bağlanmaz, klavyeni ya da ekranını okumaz ve yalnız eşleştiği Chalkboard duvar kâğıdından gelen istekleri kabul eder. Tahtaları `%LOCALAPPDATA%\ChalkboardWallpaper` klasörüne Windows hesabınla **şifreleyerek** (DPAPI) kaydeder: bilgisayardaki diğer kullanıcılar ya da dosyaları kopyalayan biri okuyamaz. `Belgeler\Chalkboard`'daki yedekler bilerek şifresizdir; Windows'u yeniden kursan ya da başka bilgisayara geçsen de geri yükleyebilesin diye. Yardımcıyı kaldırmak için **`Kaldir - Uninstall`** dosyasına çift tıkla; tahtaların ve yedeklerin silinmez.
+Yalnız `127.0.0.1`'i (kendi bilgisayarın) dinler, internete bağlanmaz, klavyeni ya da ekranını okumaz ve yalnız eşleştiği Chalkboard duvar kâğıdından gelen istekleri kabul eder. Yalnız şu an masaüstünde duran ya da senin Windows seçme penceresinde seçtiğin dosyaları açabilir; açma işini her zaman Dosya Gezgini yapar, çift tıklamakla aynıdır. Nottaki bağlantılar yalnız düz `http`/`https` adresiyse ve sen onaylayınca açılır. Tahtaları ve resimleri `%LOCALAPPDATA%\ChalkboardWallpaper` klasörüne Windows hesabınla **şifreleyerek** (DPAPI) kaydeder: bilgisayardaki diğer kullanıcılar ya da dosyaları kopyalayan biri okuyamaz. `Belgeler\Chalkboard`'daki yedekler bilerek şifresizdir; Windows'u yeniden kursan ya da başka bilgisayara geçsen de geri yükleyebilesin diye. Yardımcıyı kaldırmak için **`Kaldir - Uninstall`** dosyasına çift tıkla; tahtaların ve yedeklerin silinmez.
 
 ### Sık sorulanlar ve sorun giderme
 
@@ -275,7 +293,7 @@ Yeni **Setup zip**'i indir ve **`Kurulum - Setup`** dosyasını yeniden çalış
 - Yüklenen her veri (kayıtlı tahtalar, yedek dosyaları) doğrulanır. Metinler her zaman düz metin olarak gösterilir; HTML ve betikler asla çalışmaz.
 - Yardımcı, Host başlığını denetler (DNS rebinding'e karşı), tek bir duvar kâğıdıyla eşleşir ve ona **her açılışta değişen gizli bir anahtar** verir; anahtarsız istekler reddedilir. İstek boyutlarını sınırlar, dosya türlerini içeriğinden doğrular ve yalnız senin Windows'un klasör seçme penceresinden seçtiğin klasörleri açar.
 - Diskteki tahtalar Windows hesabınla **şifrelenir** (DPAPI). Sayfanın kendisinde satır içi betik de satır içi stil de yoktur.
-- Her commit'te Linux ve Windows'ta **200'den fazla otomatik test** çalışır ([Tests](https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml)); ayrıca CodeQL ve [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/asafgiray/chalkboard-wallpaper). Proje [OpenSSF Best Practices](https://www.bestpractices.dev/projects/18342) "passing" ölçütlerini karşılıyor.
+- Her commit'te Linux ve Windows'ta **250'den fazla otomatik test** çalışır ([Tests](https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml)); ayrıca CodeQL ve [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/asafgiray/chalkboard-wallpaper). Proje [OpenSSF Best Practices](https://www.bestpractices.dev/projects/18342) "passing" ölçütlerini karşılıyor.
 
 ---
 
@@ -320,10 +338,10 @@ Run the tests / testleri çalıştır (no Windows needed / Windows gerekmez):
 ```bash
 pip install --require-hashes -r tests/requirements.txt
 export CHROME=/path/to/chrome PWSH=/path/to/pwsh
-python tests/run_tests.py && python tests/stress_tests.py && python tests/attack_tests.py && python tests/setup_tests.py
+python tests/run_tests.py && python tests/stress_tests.py && python tests/feature_tests.py && python tests/attack_tests.py && python tests/setup_tests.py
 ```
 
-Release / sürüm yayınlamak: `git tag v4.1.0 && git push origin v4.1.0` → GitHub Actions builds the zips and creates the release.
+Release / sürüm yayınlamak: `git tag v4.2.0 && git push origin v4.2.0` → GitHub Actions builds the zips and creates the release.
 
 Found a security problem? Please read [SECURITY.md](SECURITY.md). / Güvenlik açığı mı buldun? [SECURITY.md](SECURITY.md)'yi oku.
 
