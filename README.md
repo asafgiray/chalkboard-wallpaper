@@ -12,6 +12,7 @@
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-lightgrey"><br>
   <a href="https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml/badge.svg"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/asafgiray/chalkboard-wallpaper"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/asafgiray/chalkboard-wallpaper/badge"></a>
+  <a href="https://www.bestpractices.dev/projects/18342"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18342/badge"></a>
 </p>
 
 <p align="center">
@@ -146,7 +147,7 @@ Download the new **Setup zip** and run **`Kurulum - Setup`** again. It updates t
 - Everything it loads (saved boards, backup files) is validated. Text is always shown as plain text, so HTML and scripts never run.
 - The helper checks the Host header (against DNS rebinding), pairs with one wallpaper and gives it a **secret key that changes every time it starts**; requests without the key are refused. It limits request sizes, checks file types by content, and opens only folders you picked yourself in the Windows folder picker.
 - Boards on disk are **encrypted** with your Windows account (DPAPI). The page itself uses no inline scripts or inline styles.
-- Every commit runs **200+ automated tests** on Linux and Windows ([Tests](https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml)), plus CodeQL and [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/asafgiray/chalkboard-wallpaper).
+- Every commit runs **200+ automated tests** on Linux and Windows ([Tests](https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml)), plus CodeQL and [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/asafgiray/chalkboard-wallpaper). The project meets the [OpenSSF Best Practices](https://www.bestpractices.dev/projects/18342) passing criteria.
 
 ---
 
@@ -274,7 +275,7 @@ Yeni **Setup zip**'i indir ve **`Kurulum - Setup`** dosyasını yeniden çalış
 - Yüklenen her veri (kayıtlı tahtalar, yedek dosyaları) doğrulanır. Metinler her zaman düz metin olarak gösterilir; HTML ve betikler asla çalışmaz.
 - Yardımcı, Host başlığını denetler (DNS rebinding'e karşı), tek bir duvar kâğıdıyla eşleşir ve ona **her açılışta değişen gizli bir anahtar** verir; anahtarsız istekler reddedilir. İstek boyutlarını sınırlar, dosya türlerini içeriğinden doğrular ve yalnız senin Windows'un klasör seçme penceresinden seçtiğin klasörleri açar.
 - Diskteki tahtalar Windows hesabınla **şifrelenir** (DPAPI). Sayfanın kendisinde satır içi betik de satır içi stil de yoktur.
-- Her commit'te Linux ve Windows'ta **200'den fazla otomatik test** çalışır ([Tests](https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml)); ayrıca CodeQL ve [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/asafgiray/chalkboard-wallpaper).
+- Her commit'te Linux ve Windows'ta **200'den fazla otomatik test** çalışır ([Tests](https://github.com/asafgiray/chalkboard-wallpaper/actions/workflows/tests.yml)); ayrıca CodeQL ve [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/asafgiray/chalkboard-wallpaper). Proje [OpenSSF Best Practices](https://www.bestpractices.dev/projects/18342) "passing" ölçütlerini karşılıyor.
 
 ---
 
