@@ -182,7 +182,7 @@ export function findLinks(text) {
 export function safeUrl(u) {
   let s = String(u || '').trim();
   if (/^www\./i.test(s)) s = 'https://' + s;
-  if (!/^https?:\/\/[^\s"<>`\\]{1,2000}$/i.test(s)) return null;
+  if (!/^https?:\/\/[^\s"<>`\\]{1,7000}$/i.test(s)) return null;
   try { const p = new URL(s); if (p.protocol !== 'http:' && p.protocol !== 'https:') return null; if (p.username || p.password) return null; return p.href; }
   catch (_) { return null; }
 }

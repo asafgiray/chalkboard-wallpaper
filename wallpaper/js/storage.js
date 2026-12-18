@@ -259,6 +259,7 @@ export async function load() {
   if (!rec) { app.S.updated = 0; }
   loadedIxUpdated = IX.updated;
   warnOldHelper();
+  app.help && app.help.maybeTour();
   if (H.ok && v4()) {
     H.synced = true;
     await pushAll();

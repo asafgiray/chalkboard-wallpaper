@@ -25,6 +25,13 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
   calendar colour; frame line colour and solid/dashed line; desktop-area icon size, folder icon and
   sort order; picture frame (photo, tape, none). / Saat rengi ve yazısı, 12/24 saat, takvim rengi,
   çerçeve çizgisi, masaüstü simge boyutu, klasör simgesi ve sıralama, resim çerçevesi.
+- **First-run tour** in your language (Turkish if Windows is Turkish, English otherwise): 8 short
+  steps that point at the real buttons; skip any time, restart from Help. / İlk açılış rehberi.
+- **Help (? button):** a searchable list of every feature with what it does and a "Show" button that
+  highlights where it is. / Yardım: her özelliğin ne işe yaradığı ve nerede olduğu, "Göster" ile.
+- **Report a bug:** pick a category, optionally describe it; a pre-filled GitHub issue opens in your
+  browser (version, Windows and screen details can be included; never notes or file names).
+  / Hata bildirimi: kategori + isteğe bağlı açıklama, GitHub'da hazır sayfa.
 - **Folder icons that match the board:** Chalk (drawn on the board, follows the background), Paper
   and Kraft, for board folders and the desktop area; Windows' own folder icon is still an option.
   / Tahtaya uygun klasör simgeleri: Tebeşir, Kâğıt, Kraft.
@@ -43,7 +50,7 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
   opened, and Explorer does the opening. Links must be plain `http`/`https` (no credentials, quotes or
   other schemes). Pictures are stored encrypted with DPAPI. Rich note data is validated; pasted HTML
   is inserted as plain text.
-- New feature test suite (52 checks) runs on every commit.
+- New feature test suite (59 checks) runs on every commit.
 
 ## 4.1.0 — 2026-12-18
 

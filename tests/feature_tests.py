@@ -123,7 +123,7 @@ async def main():
            and req("/shortcut/open", json.dumps({"id": fid}).encode(), token=tok)[0] == 404, (sc, so))
         good = req("/link/open", json.dumps({"url": "https://example.com/yol?a=1&b=2"}).encode(), token=tok)[0]
         bads = [req("/link/open", json.dumps({"url": u}).encode(), token=tok)[0] for u in
-                ["javascript:alert(1)", "file:///C:/Windows/System32/calc.exe", "https://a:b@x.com/", 'https://x.com/" calc', "ms-settings:", "\\\\server\\share", "http://x.com/" + "a" * 3000]]
+                ["javascript:alert(1)", "file:///C:/Windows/System32/calc.exe", "https://a:b@x.com/", 'https://x.com/" calc', "ms-settings:", "\\\\server\\share", "http://x.com/" + "a" * 8000]]
         ok("1.7 bağlantı yalnız http/https ise açılıyor (javascript:, file:, şifreli, tırnaklı, UNC reddedilir)", good == 200 and all(x == 400 for x in bads) and "TEST açılacaktı: https://example.com/yol" in log(), bads)
         jpg = (TMP / "foto.jpg").read_bytes()
         st, ct, pb = req("/image/pick", b"{}", token=tok)
@@ -331,12 +331,43 @@ async def main():
               for(const lang of ['en','tr']){A.S.settings.lang=lang;A.applySettings();A.items.renderAll();
                 const check=()=>{mine();for(const l of grab().split('\\n').map(x=>x.trim()).filter(Boolean)){if(own.has(l))continue;
                   if(lang==='en'&&[...l].some(c=>TR.includes(c)))out.push(lang+': '+l);if(lang==='tr'&&envals.has(l)&&l.length>2)out.push(lang+': '+l)}};
-                for(const t of ['pen','chalk','marker','eraser','shape','note','emoji','arrow','select','add','settings','boards','search']){A.S.tool=t;document.querySelector('#panel').hidden=false;A.ui.refresh();
+                for(const t of ['pen','chalk','marker','eraser','shape','note','emoji','arrow','select','add','settings','boards','search','help']){A.S.tool=t;document.querySelector('#panel').hidden=false;A.ui.refresh();
                   const adv=document.querySelector('.adv-toggle');if(adv&&!document.querySelector('.adv.open'))adv.click();check()}
                 A.S.tool=null;A.ui.refresh();
                 for(const it of A.S.items){const el=A.items.el(it.id);if(!el)continue;A.items.openCtx(el,it);check();A.ui.closeCtx()}}
               A.S.settings.lang='tr';A.applySettings();A.items.renderAll();return [...new Set(out)]})()""")
             ok("9.7 tüm menüler ve öğe ayarları iki dilde de karışmıyor (İngilizcede Türkçe, Türkçede İngilizce yok)", not leaks, leaks[:8])
+
+            # ===================== 10. Rehber, yardım, hata bildirimi =====================
+            for lang, first in (("tr", "Hoş geldin! 👋"), ("en", "Welcome! 👋")):
+                await pg.evaluate(f"(()=>{{const A=__chalkboard;A.S.settings.lang='{lang}';A.S.settings.tour=false;A.applySettings();A.help.startTour()}})()"); await pg.wait_for_timeout(300)
+                t0 = await pg.locator("#coach .co-title").inner_text()
+                ok(f"10.1{'a' if lang == 'tr' else 'b'} ilk açılış rehberi arayüz dilinde ({lang})", t0 == first, t0)
+            steps = 1
+            while await pg.locator("#coach").count() and steps < 20:
+                ring = await pg.evaluate("(()=>{const r=document.querySelector('.coach-ring');return r&&!r.hidden})()")
+                await pg.click("#coach .co-next"); await pg.wait_for_timeout(250); steps += 1
+            ok("10.2 rehber adım adım ilerliyor, sonunda kapanıyor ve bir daha kendiliğinden açılmıyor", steps == 9 and await S(pg, "S.settings.tour") is True, steps)
+            await pg.evaluate("(()=>{const A=__chalkboard;A.S.settings.lang='tr';A.applySettings()})()")
+            await pg.click("#fab"); await pg.click("#help"); await pg.wait_for_timeout(150)
+            await pg.keyboard.type("yedek", delay=30); await pg.wait_for_timeout(150)
+            rows = await pg.evaluate("[...document.querySelectorAll('.help-row b')].map(e=>e.textContent)")
+            ok("10.3 yardımda özellik aranıyor (yazınca kutuya gidiyor)", rows == ["Yedek ve PNG"], rows)
+            await pg.fill(".help .search-input", "kement"); await pg.dispatch_event(".help .search-input", "input"); await pg.wait_for_timeout(100)
+            await pg.click(".help-row .hr-show"); await pg.wait_for_timeout(300)
+            ring = await pg.evaluate("(()=>{const r=document.querySelector('.coach-ring.pulse'),t=document.querySelector('#tools [data-tool=select]').getBoundingClientRect(),b=r&&r.getBoundingClientRect();return b?[Math.round(b.left+6-t.left),Math.round(b.top+6-t.top)]:null})()")
+            ok("10.4 'Göster' özelliğin düğmesini parlatıyor", ring == [0, 0], ring)
+            await pg.click("#help"); await pg.click(".help-report"); await pg.wait_for_timeout(150)
+            opts = await pg.evaluate("[...document.querySelectorAll('.rep-cat option')].map(o=>o.textContent)")
+            await pg.select_option(".rep-cat", "Masaüstü alanı ve kısayollar"); await pg.fill(".rep-text", "Simgeler görünmüyor")
+            await pg.click(".rep-send"); await pg.wait_for_timeout(600)
+            lg = log().split("TEST açılacaktı: ")[-1].split("\n")[0]
+            import urllib.parse as up
+            q = up.parse_qs(up.urlparse(lg).query)
+            ok("10.5 hata bildirimi: kategori listesi, GitHub'da hazır doldurulmuş sayfa tarayıcıda açılıyor", len(opts) == 9 and lg.startswith("https://github.com/asafgiray/chalkboard-wallpaper/issues/new")
+               and q.get("labels") == ["bug"] and "[Masaüstü alanı ve kısayollar]" in q.get("title", [""])[0] and "Simgeler görünmüyor" in q.get("body", [""])[0] and "Chalkboard: 4.2.0" in q.get("body", [""])[0], lg[:120])
+            body = q.get("body", [""])[0]
+            ok("10.6 rapora not içeriği ve dosya adları girmiyor", "Bugün önemli" not in body and "rapor.txt" not in body and "Ankara" not in body)
 
             # ===================== 8. Boştayken iş yok =====================
             await pg.evaluate("""(()=>{window.__raf=0;const o=requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>{window.__raf++;return o(f)};return 0})()""")

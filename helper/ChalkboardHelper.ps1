@@ -567,7 +567,7 @@ function Find-Shortcut([string]$id) {
 }
 # Bağlantı: yalnız http/https, kullanıcı adı/şifre içermeyen, boşluksuz mutlak adres
 function Test-SafeUrl([string]$u) {
-    if (-not $u -or $u.Length -gt 2048 -or $u -notmatch '^https?://[^\s"<>`\\^{}|]+$') { return $false }
+    if (-not $u -or $u.Length -gt 7000 -or $u -notmatch '^https?://[^\s"<>`\\^{}|]+$') { return $false }
     $uri = $null
     if (-not [Uri]::TryCreate($u, [UriKind]::Absolute, [ref]$uri)) { return $false }
     if ($uri.Scheme -ne 'http' -and $uri.Scheme -ne 'https') { return $false }

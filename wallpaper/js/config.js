@@ -51,11 +51,11 @@ export const LIMITS = {
 export const TOOL_NAMES = {
   pen: 'Tükenmez kalem', chalk: 'Tebeşir', marker: 'Fosforlu kalem', eraser: 'Silgi',
   shape: 'Şekil', note: 'Yapışkan not', emoji: 'Emoji', arrow: 'Ok', settings: 'Ayarlar', boards: 'Tahtalar',
-  select: 'Kement (seç ve taşı)', add: 'Ekle', search: 'Ara'
+  select: 'Kement (seç ve taşı)', add: 'Ekle', search: 'Ara', help: 'Yardım'
 };
 export const DRAW_TOOLS = ['pen', 'chalk', 'marker', 'eraser', 'shape'];
 // Tahtaya bir şey koymayan, yalnız menüde panel açan "araçlar"
-export const MENU_TOOLS = ['settings','boards','search','add'];
+export const MENU_TOOLS = ['settings','boards','search','add','help'];
 
 // En sık kullanılanlar listesi boşken gösterilenler
 export const EMOJI_DEFAULT = ['😀', '😂', '😍', '🥳', '😎', '🤔', '👍', '🙏', '❤️', '🔥', '⭐', '✅'];
@@ -135,5 +135,6 @@ export const ICONS = {
   copy:  '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   fold:  '<svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></svg>',
   unfold:'<svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6"/></svg>',
+  help:  '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.5"/><path d="M12 16.6h.01" stroke-width="2.4"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
 };

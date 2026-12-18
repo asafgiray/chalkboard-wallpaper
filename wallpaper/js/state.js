@@ -37,7 +37,8 @@ export function defaultSettings() {
     lang: 'auto',            // auto | tr | en
     idle: 45,                // araç bu kadar saniye kullanılmazsa bırakılır (0: kapalı)
     autoBackup: true,        // haftalık otomatik yedek (yardımcı program)
-    focus: false             // odak modu: tahtadaki her şey gizli
+    focus: false,            // odak modu: tahtadaki her şey gizli
+    tour: false              // ilk açılış rehberi görüldü mü
   };
 }
 
@@ -70,6 +71,7 @@ export function cleanSettings(st) {
   s.idle = oneOf(st.idle, IDLE_OPTIONS, 45);
   s.autoBackup = st.autoBackup !== false;
   s.focus = st.focus === true;
+  s.tour = st.tour === true;
   return s;
 }
 

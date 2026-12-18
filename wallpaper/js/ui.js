@@ -8,13 +8,13 @@ import {T, setLang, getLang} from './i18n.js';
 import {attachDedupe} from './dedupe.js';
 
 const TOOLS = [['pen', 'chalk', 'marker', 'eraser'], ['shape', 'note', 'emoji', 'arrow'], ['select', 'add'], ['settings']];
-let ui, fab, eye, panel, tools, sub, ctxEl, toastEl, fileInput, backupInput, imageInput, chip, undoBtn, redoBtn, searchBtn;
+let ui, fab, eye, panel, tools, sub, ctxEl, toastEl, fileInput, backupInput, imageInput, chip, undoBtn, redoBtn, searchBtn, helpBtn;
 let searchQ = '', searchSeq = 0;
 let emojiMore = false, emojiCat = 0, advOpen = false, restoreOffer = null, renaming = null;
 
 export function init() {
   ui = $('#ui'); fab = $('#fab'); eye = $('#eye'); panel = $('#panel'); tools = $('#tools'); sub = $('#sub'); ctxEl = $('#ctx'); toastEl = $('#toast');
-  chip = $('#board-chip'); undoBtn = $('#undo'); redoBtn = $('#redo'); searchBtn = $('#search');
+  chip = $('#board-chip'); undoBtn = $('#undo'); redoBtn = $('#redo'); searchBtn = $('#search'); helpBtn = $('#help');
   buildStatic();
   fab.addEventListener('click', () => { closeCtx(); panel.hidden ? openMenu() : closeMenu(); });
   eye.addEventListener('click', () => { closeCtx(); setFocus(!app.S.settings.focus); });
@@ -22,6 +22,7 @@ export function init() {
   undoBtn.addEventListener('click', () => { app.select.clear(); app.history.undo(); });
   redoBtn.addEventListener('click', () => { app.select.clear(); app.history.redo(); });
   searchBtn.addEventListener('click', () => selectTool(app.S.tool === 'search' ? null : 'search'));
+  helpBtn.addEventListener('click', () => selectTool(app.S.tool === 'help' ? null : 'help'));
   tools.addEventListener('click', e => {
     const b = e.target.closest('button[data-tool]'); if (!b) return;
     selectTool(app.S.tool === b.dataset.tool ? null : b.dataset.tool);
@@ -55,7 +56,8 @@ export function init() {
     offerRestore(await f.text());
   });
   app.ui = {refresh, refreshStatus, openCtx, openCtxAt, closeCtx, toast, undoToast, title, swatchRow, seg, row, textButton, deleteButton,
-            emojiPicker, countEmoji, palette, icon: n => ICONS[n], pickFolder, releaseTool, hint};
+            emojiPicker, countEmoji, palette, icon: n => ICONS[n], pickFolder, releaseTool, hint,
+            selectNone: close => { selectTool(null); if (close) closeMenu(); }};
   app.closeMenu = closeMenu;
   app.closeTransient = () => {
     if (closeCtx()) return true;
@@ -79,6 +81,7 @@ function buildStatic() {
   fab.setAttribute('aria-label', T('Menü'));
   undoBtn.innerHTML = ICONS.undo; undoBtn.title = T('Geri al'); undoBtn.setAttribute('aria-label', T('Geri al'));
   searchBtn.innerHTML = ICONS.search; searchBtn.title = T('Tahtalarda ara'); searchBtn.setAttribute('aria-label', T('Tahtalarda ara'));
+  helpBtn.innerHTML = ICONS.help; helpBtn.title = T('Yardım ve hata bildirimi'); helpBtn.setAttribute('aria-label', T('Yardım ve hata bildirimi'));
   redoBtn.innerHTML = ICONS.redo; redoBtn.title = T('Yinele'); redoBtn.setAttribute('aria-label', T('Yinele'));
 }
 function applySettings() {
@@ -93,6 +96,7 @@ function selectTool(t) {
   const S = app.S;
   if (t && S.settings.focus && !MENU_TOOLS.includes(t)) setFocus(false, true);
   if (t !== 'select') app.select.clear();
+  if (t !== 'help') app.help.resetMode();
   S.tool = t;
   emojiMore = false; restoreOffer = null; renaming = null;
   refresh(); activity();
@@ -235,6 +239,7 @@ export function refresh() {
   chip.title = T('Tahtalar');
   chip.classList.toggle('on', t === 'boards');
   searchBtn.classList.toggle('on', t === 'search');
+  helpBtn.classList.toggle('on', t === 'help');
   eye.innerHTML = S.settings.focus ? ICONS.eyeOff : ICONS.eye;
   eye.title = S.settings.focus ? T('Tahtayı göster') : T('Odak modu: tahtayı gizle');
   eye.setAttribute('aria-label', eye.title);
@@ -308,6 +313,7 @@ function buildSub() {
     sub.append(hint(T('Tahtada bir alanın etrafını çiz: içindeki çizimler, notlar ve simgeler seçilir. Sonra sürükleyerek taşı, kopyala, sil ya da bir çerçeveye al.')));
   } else if (t === 'add') buildAdd();
   else if (t === 'search') buildSearch();
+  else if (t === 'help') app.help.build(sub);
   else if (t === 'boards') buildBoards();
   else if (t === 'settings') buildSettings();
 }
