@@ -40,7 +40,13 @@ namespace Chalkboard
                 var w = new StreamWriter(Console.OpenStandardOutput(), new UnicodeEncoding(false, false));   // BOM yok: kurulum penceresi UTF-16'yı kendisi tanır
                 w.AutoFlush = true; Out = w;
             }
-            else { try { Console.OutputEncoding = new UTF8Encoding(false); } catch { } Out = Console.Out; }
+            else
+            {
+                // Pencereli (winexe) programda Console.OutputEncoding çalışmaz; Windows'ta çıktı ANSI'ye düşüp
+                // Türkçe harfler bozuluyordu. UTF-8 doğrudan yazılır.
+                var w = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
+                w.AutoFlush = true; Out = w;
+            }
             if (Env("CHALKBOARD_SETUP_LANG") != null) { Helper.UiLang = Env("CHALKBOARD_SETUP_LANG"); Helper.IsTr = Helper.UiLang == "tr"; }
             Lad = Helper.LocalAppData();
             try
