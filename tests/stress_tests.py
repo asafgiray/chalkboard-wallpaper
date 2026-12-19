@@ -11,9 +11,14 @@ from playwright.async_api import async_playwright
 
 HERE = pathlib.Path(__file__).resolve().parent
 WALL = HERE.parent / "wallpaper"
-HELPER_PS = HERE.parent / "helper" / "ChalkboardHelper.ps1"
+HELPER_EXE = pathlib.Path(os.environ.get("HELPER_EXE") or HERE.parent / "build" / "ChalkboardHelper.exe")
 CHROME = os.environ.get("CHROME")
-PWSH = os.environ.get("PWSH") or shutil.which("pwsh")
+PWSH = os.environ.get("PWSH") or shutil.which("pwsh")          # yalnız eski (PowerShell) yardımcıdan güncelleme testi
+MONO = [] if os.name == "nt" else [os.environ.get("MONO") or shutil.which("mono") or "mono"]
+HELPER = HELPER_EXE.exists() and (os.name == "nt" or bool(shutil.which(MONO[0]) if MONO else True))
+def helper_cmd(script=None):
+    if script: return [PWSH, "-NoProfile", "-File", str(script)]
+    return MONO + [str(HELPER_EXE)]
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="chalkboard-stress-"))
 URL = "http://localhost:8081/index.html"
 results, metrics = [], {}
@@ -30,7 +35,7 @@ def start_helper(name, fresh_pin=True):
     pin = d / "appdata" / "ChalkboardWallpaper" / "data" / "origin.txt"
     if fresh_pin and pin.exists(): pin.unlink()
     env = dict(os.environ, LOCALAPPDATA=str(d / "appdata"), CHALKBOARD_TEST_NOOPEN="1", CHALKBOARD_TEST_DOCS=str(d / "docs"), CHALKBOARD_TEST_LANG="tr")
-    helper_proc = subprocess.Popen([PWSH, "-NoProfile", "-File", str(HELPER_PS)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    helper_proc = subprocess.Popen(helper_cmd(), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(80):
         try: urllib.request.urlopen("http://127.0.0.1:51777/ping", timeout=1); return d
         except Exception: time.sleep(0.25)
@@ -267,7 +272,7 @@ async def main():
             await c.close()
 
             # ============ S8–S10. Yardımcı programla: en büyük yedek, çökme, bozuk dosyalar ============
-            if PWSH:
+            if HELPER:
                 start_helper("hs")
                 c, pg = await newpage(); await pg.wait_for_timeout(1500)
                 r = await pg.evaluate("""async()=>{const A=__chalkboard,B=A.store.boards;

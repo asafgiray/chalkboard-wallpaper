@@ -13,9 +13,14 @@ from PIL import Image, ImageDraw, ImageStat
 
 HERE = pathlib.Path(__file__).resolve().parent
 WALL = HERE.parent / "wallpaper"
-HELPER_PS = HERE.parent / "helper" / "ChalkboardHelper.ps1"
+HELPER_EXE = pathlib.Path(os.environ.get("HELPER_EXE") or HERE.parent / "build" / "ChalkboardHelper.exe")
 CHROME = os.environ.get("CHROME")
-PWSH = os.environ.get("PWSH") or shutil.which("pwsh")
+PWSH = os.environ.get("PWSH") or shutil.which("pwsh")          # yalnız eski (PowerShell) yardımcıdan güncelleme testi
+MONO = [] if os.name == "nt" else [os.environ.get("MONO") or shutil.which("mono") or "mono"]
+HELPER = HELPER_EXE.exists() and (os.name == "nt" or bool(shutil.which(MONO[0]) if MONO else True))
+def helper_cmd(script=None):
+    if script: return [PWSH, "-NoProfile", "-File", str(script)]
+    return MONO + [str(HELPER_EXE)]
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="chalkboard-test-"))
 URL = "http://localhost:8080/index.html"
 results = []
@@ -37,7 +42,7 @@ def start_helper(name, fresh_pin=True, extra_env=None, script=None):
                CHALKBOARD_TEST_LANG="tr", CHALKBOARD_TEST_PICK_FOLDER=str(d / "Excel Raporları"), CHALKBOARD_TEST_PICK_MEDIA=str(TMP / "anim.gif"),
                **(extra_env or {}))
     global helper_proc
-    helper_proc = subprocess.Popen([PWSH, "-NoProfile", "-File", str(script or HELPER_PS)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    helper_proc = subprocess.Popen(helper_cmd(script), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
         try: urllib.request.urlopen("http://127.0.0.1:51777/ping", timeout=1); return d
         except Exception: time.sleep(0.25)
@@ -305,7 +310,7 @@ async def main():
             await c.close()
 
             # ============ 10. Yardımcı program ile: klasör, GIF, yedek ============
-            if not PWSH:
+            if not HELPER:
                 ok("10.x PowerShell (pwsh) bulunamadı — yardımcı testleri atlandı", False)
             else:
                 start_helper("h1")
@@ -366,7 +371,7 @@ async def main():
                 paired = await pg.evaluate("__chalkboard.helper.paired")
                 await pick(pg, "settings"); await pg.click("#sub .adv-toggle")
                 stxt = await pg.locator("#helper-status").inner_text()
-                ok("10.12 eşleşmemiş sayfa reddediliyor ve ayarlarda 'install.cmd' uyarısı çıkıyor", paired is False and "Setup.cmd" in stxt, stxt)
+                ok("10.12 eşleşmemiş sayfa reddediliyor ve ayarlarda 'install.cmd' uyarısı çıkıyor", paired is False and "Setup.exe" in stxt, stxt)
                 await c.close(); stop_helper()
 
             # ============ 11. Çift ekran (madde 3) ============
@@ -422,7 +427,7 @@ async def main():
             await c.close()
 
             # ============ 13. Güvenlik: kötü niyetli/bozuk yedek ============
-            if PWSH:
+            if HELPER:
                 d = start_helper("h2")
                 evil = {"v": 2, "updated": 9e12, "world": {"w": 1e9, "h": -5, "R": 99}, "settings": {"theme": "x", "pen": {"color": "red;background:url(http://evil.example/a)", "size": 1e9},
                         "gif": {"src": "javascript:alert(1)"}, "emoji": "<img src=x onerror=alert(1)>"},
@@ -448,7 +453,7 @@ async def main():
             ok("13.4 sayfada sıkı içerik güvenlik politikası (CSP) var; stil tarafında da 'unsafe-inline' yok", "default-src 'none'" in csp and "script-src 'self'" in csp and "style-src 'self';" in csp and "unsafe-" not in csp)
 
             # ============ 13b. Eski sürüm (v1/v2) yedeğinden taşıma ============
-            if PWSH:
+            if HELPER:
                 d = start_helper("h3")
                 png = io.BytesIO(); im = Image.new("RGBA", (1600, 900), (0, 0, 0, 0)); ImageDraw.Draw(im).line((200, 300, 900, 300), fill=(245, 242, 234, 255), width=12); im.save(png, "PNG")
                 import base64
@@ -699,7 +704,7 @@ async def main():
             ok("21.4 her Türkçe metnin İngilizce karşılığı var", not missing, missing[:8])
 
             # ============ 22. Yedek, geri yükleme, PNG, otomatik yedek (yardımcı ile) ============
-            if PWSH:
+            if HELPER:
                 d4 = helper_dir("h4"); restore_path = d4 / "geri-yukle.chalkboard"
                 start_helper("h4", extra_env={"CHALKBOARD_TEST_PICK_BACKUP": str(restore_path), "CHALKBOARD_TEST_AUTO_FIRST_SEC": "1", "CHALKBOARD_TEST_AUTO_DAYS": "0.00002"})
                 c, pg = await newpage(); await pg.wait_for_timeout(1500)
@@ -806,7 +811,7 @@ async def main():
                 c, pg = await newpage(); await pg.wait_for_timeout(1800)
                 seen = await pg.evaluate("[__chalkboard.S.items.map(i=>i.title).join(','), __chalkboard.S.theme, __chalkboard.helper.version]")
                 warn = await pg.locator("#toast").inner_text()
-                ok("24.1 yeni duvar kâğıdı + eski yardımcı: eski tahta görünüyor, güncelleme uyarısı çıkıyor", seen == ["Sürüm 3", "cork", 3] and "Setup.cmd" in warn, (seen, warn))
+                ok("24.1 yeni duvar kâğıdı + eski yardımcı: eski tahta görünüyor, güncelleme uyarısı çıkıyor", seen == ["Sürüm 3", "cork", 3] and "Setup.exe" in warn, (seen, warn))
                 stop_helper(); start_helper("h6", fresh_pin=True)          # install.cmd: yeni yardımcı + eşleşme sıfırlanır
                 await pg.wait_for_timeout(9000)
                 ix = json.loads(helper_file("h6", "index.json").read_text(encoding="utf-8")) if helper_file("h6", "index.json").exists() else {}
@@ -820,7 +825,7 @@ async def main():
                 await c.close(); stop_helper()
 
             # ============ 25. Diskte şifreleme + oturum anahtarı ============
-            if PWSH:
+            if HELPER:
                 FAKE = {"CHALKBOARD_TEST_FAKE_DPAPI": "1"}
                 dd = helper_file("h7", ""); (dd / "boards").mkdir(parents=True, exist_ok=True)
                 bid = "0123456789abcdef"

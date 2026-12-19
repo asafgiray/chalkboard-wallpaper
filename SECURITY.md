@@ -42,6 +42,11 @@ ve isterseniz adınız teşekkür olarak eklenir.
   (constant-time comparison), otherwise `401`. It rejects cross-site browser requests, limits
   request size, header time and JSON depth, checks file types by content and writes only to its own
   data folder and `Documents\Chalkboard`.
+- Since 4.2 the helper is a small C# program (`app/`, .NET Framework 4.x, no third-party code) and the
+  installer is NSIS (`installer/`). The installer runs per user without admin rights, writes only to
+  `%LOCALAPPDATA%\ChalkboardWallpaper`, the user's `Run` key, the user's uninstall entry and Lively's
+  settings/library, and starts no script interpreter. It downloads nothing unless the user asks it to
+  install Lively (winget or Microsoft Store).
 - The only program the helper starts is File Explorer (`explorer.exe`). It hands Explorer only a
   folder or file the user picked in a Windows picker, a file that is on the user's desktop at that
   moment (looked up by an opaque ID, never a path from the page), or a link that is a plain
@@ -59,6 +64,6 @@ ve isterseniz adınız teşekkür olarak eklenir.
 ## Automated checks / Otomatik denetimler
 
 Every commit runs on GitHub Actions: `tests/run_tests.py`, `tests/stress_tests.py`,
-`tests/feature_tests.py`, `tests/attack_tests.py`, `tests/setup_tests.py` (Linux) and `tests/windows_smoke.py` (real Windows,
-PowerShell 5.1, real DPAPI), plus CodeQL and OpenSSF Scorecard. All GitHub Actions are pinned to
+`tests/feature_tests.py`, `tests/attack_tests.py`, `tests/setup_tests.py` (Linux) and `tests/windows_smoke.py` (real Windows:
+helper built with csc.exe, real DPAPI, silent install and uninstall), plus CodeQL and OpenSSF Scorecard. All GitHub Actions are pinned to
 commit SHAs and test dependencies to hashes; Dependabot proposes updates weekly.

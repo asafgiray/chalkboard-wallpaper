@@ -3,3 +3,9 @@
 *.vbs text eol=crlf
 *.jpg binary
 *.zip binary
+*.exe binary
+*.bmp binary
+*.ico binary
+*.cs text eol=crlf
+*.nsi text eol=crlf
+*.nsh text eol=crlf

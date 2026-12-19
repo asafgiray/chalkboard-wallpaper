@@ -6,6 +6,15 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
 ## 4.2.0 — 2026-12-18
 
 ### Added / Eklendi
+- **Real installer:** `ChalkboardWallpaper-Setup.exe`, a Turkish/English setup wizard (Next → options → Install)
+  instead of the zip with a command window. Installs per user without admin rights, can install Lively for you,
+  and appears in Windows Settings → Apps with a proper uninstaller (asks whether to keep your boards).
+  **Gerçek kurulum programı:** komut penceresi yerine Türkçe/İngilizce kurulum sihirbazı; Ayarlar → Uygulamalar'dan kaldırılır.
+- **The helper is now a program, not a script:** `ChalkboardHelper.exe` (C#, .NET Framework 4.x, built in CI from `app/`)
+  replaces the PowerShell helper, with exactly the same protocol and data. Antivirus tools flagged the old
+  "hidden PowerShell started at logon" pattern (e.g. Kaspersky *PDM:Trojan.Win32.Generic*, a false positive).
+  Setup no longer runs any script at all. Updating from 4.1 replaces the old helper automatically.
+  **Yardımcı artık betik değil, program:** antivirüslerin takıldığı PowerShell yapısı kalktı; veriler ve bağlantı aynı.
 - **Desktop area:** your real desktop files and shortcuts, with their Windows icons, live on the board
   inside a chalk frame; new files show up within seconds and a tap opens them. Desktop icons can stay hidden.
   **Masaüstü alanı:** masaüstündeki dosya ve kısayollar gerçek simgeleriyle tahtada, canlı.
@@ -50,7 +59,8 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
   opened, and Explorer does the opening. Links must be plain `http`/`https` (no credentials, quotes or
   other schemes). Pictures are stored encrypted with DPAPI. Rich note data is validated; pasted HTML
   is inserted as plain text.
-- New feature test suite (59 checks) runs on every commit.
+- New feature test suite (59 checks) runs on every commit. The setup suite now tests the installer steps (20 checks),
+  and the Windows job builds the installer, installs and uninstalls it silently on a real Windows machine.
 
 ## 4.1.0 — 2026-12-18
 

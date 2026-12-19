@@ -762,7 +762,7 @@ function openLink(el, raw) {
     m.append(U.title(T('Bağlantıyı aç')), h('div', {class: 'link-url', text: url.length > 120 ? url.slice(0, 117) + '…' : url}));
     m.append(U.row(U.textButton(ICONS.open, T('Tarayıcıda aç'), async () => {
       U.closeCtx();
-      if (!app.helper.ok || app.helper.version < 6) { U.toast(T('Bağlantıları açmak için yardımcı programın yeni sürümü gerekli: Kurulum - Setup.cmd')); return; }
+      if (!app.helper.ok || app.helper.version < 6) { U.toast(T('Bağlantıları açmak için yardımcı programın yeni sürümü gerekli: ChalkboardWallpaper-Setup.exe')); return; }
       try { if (!(await app.store.helperApi.openUrl(url))) U.toast(T('Bağlantı açılamadı.')); }
       catch (_) { U.toast(T('Yardımcı programa ulaşılamadı.')); }
     }, 'wide primary'), U.textButton('', T('Vazgeç'), () => U.closeCtx())));
@@ -770,7 +770,7 @@ function openLink(el, raw) {
 }
 
 async function openFolder(el, f) {
-  if (!app.helper.ok) { app.ui.toast(T('Klasörleri açmak için yardımcı program gerekli (Kurulum - Setup.cmd).')); return; }
+  if (!app.helper.ok) { app.ui.toast(T('Klasörleri açmak için yardımcı program gerekli (ChalkboardWallpaper-Setup.exe).')); return; }
   if (!f.fid) { app.ui.toast(T('Bu simge bir klasöre bağlı değil. Basılı tut → Klasörü değiştir.')); return; }
   el.querySelector('.body').animate([{transform: 'rotate(var(--r)) scale(1)'}, {transform: 'rotate(var(--r)) scale(.92)'}, {transform: 'rotate(var(--r)) scale(1)'}], {duration: 200});
   try {

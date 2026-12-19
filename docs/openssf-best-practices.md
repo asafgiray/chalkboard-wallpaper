@@ -12,7 +12,7 @@ This file lists the answer and the justification text for every "passing" criter
 - Description: `An interactive chalkboard wallpaper for Windows (Lively Wallpaper), with notes, to-do lists, boards, backups and a lock screen image.`
 - Project URL: `https://github.com/asafgiray/chalkboard-wallpaper`
 - Repository URL: `https://github.com/asafgiray/chalkboard-wallpaper`
-- Implementation languages: `JavaScript, PowerShell, Python`
+- Implementation languages: `JavaScript, C#, NSIS, Python`
 - License: `MIT`
 
 ## Basics
@@ -27,7 +27,7 @@ This file lists the answer and the justification text for every "passing" criter
 | `floss_license_osi` | **Met** | MIT is OSI-approved. |
 | `license_location` | **Met** | https://github.com/asafgiray/chalkboard-wallpaper/blob/main/LICENSE |
 | `documentation_basics` | **Met** | https://github.com/asafgiray/chalkboard-wallpaper#readme (install, usage, backups, FAQ, in English and Turkish) |
-| `documentation_interface` | **Met** | Usage table and developer section in the README; the helper's local HTTP interface is documented in https://github.com/asafgiray/chalkboard-wallpaper/blob/main/helper/ChalkboardHelper.ps1 and wallpaper/js/storage.js |
+| `documentation_interface` | **Met** | Usage table and developer section in the README; the helper's local HTTP interface is documented in https://github.com/asafgiray/chalkboard-wallpaper/blob/main/app/Http.cs and wallpaper/js/storage.js |
 | `sites_https` | **Met** | GitHub (HTTPS only). |
 | `discussion` | **Met** | GitHub issues: https://github.com/asafgiray/chalkboard-wallpaper/issues |
 | `english` | **Met** | Documentation and issue tracker accept English (and Turkish). |
@@ -108,6 +108,6 @@ This file lists the answer and the justification text for every "passing" criter
 | `static_analysis_fixed` | **Met** | No open medium/high CodeQL alerts. |
 | `static_analysis_often` | **Met** | On every push and weekly. |
 | `dynamic_analysis` | **Met** | tests/attack_tests.py sends malformed HTTP, oversized/nested JSON, PNG bombs, path tricks; tests/stress_tests.py runs extreme inputs. |
-| `dynamic_analysis_unsafe` | **N/A** | JavaScript and PowerShell are memory-safe. |
+| `dynamic_analysis_unsafe` | **N/A** | JavaScript and C# (managed .NET) are memory-safe. |
 | `dynamic_analysis_enable_assertions` | **Unmet** | (SHOULD only; leave Unmet.) |
 | `dynamic_analysis_fixed` | **Met** | All issues found (4.0.1) were fixed; see CHANGELOG.md. |

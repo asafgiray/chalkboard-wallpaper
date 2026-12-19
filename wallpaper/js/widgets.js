@@ -312,7 +312,7 @@ function deskGrid(it) {
   const {cols} = deskSize(it), c = cell(it), fst = it.dfs || 'chalk';
   const grid = h('div', {class: 'd-grid', style: {gridTemplateColumns: `repeat(${cols}, ${c.w}px)`},
     vars: {'--cw': c.w + 'px', '--ch': c.h + 'px', '--ic': c.i + 'px'}});
-  if (desk.state === 'nohelper') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstündeki dosyaları burada görmek için yardımcı programın yeni sürümü gerekli: Kurulum - Setup.cmd')})); return grid; }
+  if (desk.state === 'nohelper') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstündeki dosyaları burada görmek için yardımcı programın yeni sürümü gerekli: ChalkboardWallpaper-Setup.exe')})); return grid; }
   if (desk.state === 'error') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstü okunamadı. Birazdan yeniden denenecek.')})); return grid; }
   if (!desk.items.length) { grid.append(h('div', {class: 'd-empty', text: desk.state === 'ok' ? T('Masaüstün boş.') : T('Masaüstü yükleniyor…')})); return grid; }
   const light = app.bg.theme().light, fcol = chalkColor(it);
@@ -347,7 +347,7 @@ function renderShortcut(it) {
   return h('div', {class: 'item shortcut' + (it.lid ? '' : ' broken')}, h('div', {class: 'body', vars: {'--s': s + 'px'}}, icon, lab));
 }
 async function openShortcut(el, it) {
-  if (!app.helper.ok || app.helper.version < 6) { app.ui.toast(T('Kısayolları açmak için yardımcı programın yeni sürümü gerekli: Kurulum - Setup.cmd')); return; }
+  if (!app.helper.ok || app.helper.version < 6) { app.ui.toast(T('Kısayolları açmak için yardımcı programın yeni sürümü gerekli: ChalkboardWallpaper-Setup.exe')); return; }
   el.querySelector('.body').animate([{transform: 'rotate(var(--r)) scale(1)'}, {transform: 'rotate(var(--r)) scale(.92)'}, {transform: 'rotate(var(--r)) scale(1)'}], {duration: 200});
   try { if (!(await app.store.helperApi.openShortcut(it.lid))) app.ui.toast(T('Dosya bulunamadı. Taşınmış ya da silinmiş olabilir.')); }
   catch (_) { app.ui.toast(T('Yardımcı programa ulaşılamadı.')); }

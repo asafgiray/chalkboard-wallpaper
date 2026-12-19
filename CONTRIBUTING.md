@@ -14,19 +14,19 @@ Hata bildirimlerine ve özellik isteklerine genelde bir hafta içinde yanıt ver
 
 ## Pull requests
 1. Fork the repository and create a branch.
-2. Keep the code style of the file you change (plain ES modules in `wallpaper/js`, Windows PowerShell 5.1
-   in `helper/` and `setup/`, no new dependencies or build step for the wallpaper).
+2. Keep the code style of the file you change (plain ES modules in `wallpaper/js`, C# for .NET Framework 4.x
+   in `app/`, NSIS in `installer/`, no new dependencies or build step for the wallpaper).
 3. **Test policy / Test politikası:** every new feature or bug fix must come with an automated test in
    `tests/` (a new `ok(...)` check in the matching suite). Pull requests without tests for new
    behaviour are not merged. / Her yeni özellik ya da hata düzeltmesi `tests/` altında otomatik bir
    testle gelmelidir.
 4. Run the tests locally (see the README) or let GitHub Actions run them on your pull request.
    All suites must pass on Linux and Windows.
-5. If you change files in `wallpaper/`, `helper/` or `setup/`, run `python tools/build_dist.py`
-   and commit the updated `dist/` zips.
+5. If you change files in `wallpaper/`, `app/` or `installer/`, run `python tools/build_dist.py`
+   (needs Mono and NSIS on Linux) and commit the updated `dist/` files.
 6. Add a line to [CHANGELOG.md](CHANGELOG.md).
 
-Helper and setup scripts must not use patterns that antivirus tools treat as suspicious
+The helper and installer must not use patterns that antivirus tools treat as suspicious
 (`-ExecutionPolicy Bypass`, VBScript/`wscript.exe`, downloading and running code, base64 payloads,
 keyboard hooks, `DllImport`). Never ask users to disable their antivirus.
 

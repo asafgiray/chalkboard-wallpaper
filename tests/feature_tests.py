@@ -10,9 +10,14 @@ from PIL import Image
 
 HERE = pathlib.Path(__file__).resolve().parent
 WALL = HERE.parent / "wallpaper"
-HELPER_PS = HERE.parent / "helper" / "ChalkboardHelper.ps1"
+HELPER_EXE = pathlib.Path(os.environ.get("HELPER_EXE") or HERE.parent / "build" / "ChalkboardHelper.exe")
 CHROME = os.environ.get("CHROME")
-PWSH = os.environ.get("PWSH") or shutil.which("pwsh")
+PWSH = os.environ.get("PWSH") or shutil.which("pwsh")          # yalnız eski (PowerShell) yardımcıdan güncelleme testi
+MONO = [] if os.name == "nt" else [os.environ.get("MONO") or shutil.which("mono") or "mono"]
+HELPER = HELPER_EXE.exists() and (os.name == "nt" or bool(shutil.which(MONO[0]) if MONO else True))
+def helper_cmd(script=None):
+    if script: return [PWSH, "-NoProfile", "-File", str(script)]
+    return MONO + [str(HELPER_EXE)]
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="chalkboard-feat-"))
 PORT = 8086
 PAGE = f"http://localhost:{PORT}"
@@ -34,7 +39,7 @@ def start_helper(fresh=True):
                CHALKBOARD_TEST_LANG="tr", CHALKBOARD_TEST_FAKE_DPAPI="1", CHALKBOARD_TEST_DESKTOP=str(DESK),
                CHALKBOARD_TEST_ICON=str(TMP / "icon.png"), CHALKBOARD_TEST_PICK_FILE=str(DESK / "rapor.txt"),
                CHALKBOARD_TEST_PICK_IMAGE=str(TMP / "foto.jpg"), CHALKBOARD_TEST_PICK_FOLDER=str(DESK / "Projeler"))
-    helper_proc = subprocess.Popen([PWSH, "-NoProfile", "-File", str(HELPER_PS)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    helper_proc = subprocess.Popen(helper_cmd(), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(80):
         try: urllib.request.urlopen("http://127.0.0.1:51777/ping", timeout=1); return
         except Exception: time.sleep(0.25)

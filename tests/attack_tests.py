@@ -12,9 +12,14 @@ from playwright.async_api import async_playwright
 
 HERE = pathlib.Path(__file__).resolve().parent
 WALL = HERE.parent / "wallpaper"
-HELPER_PS = HERE.parent / "helper" / "ChalkboardHelper.ps1"
+HELPER_EXE = pathlib.Path(os.environ.get("HELPER_EXE") or HERE.parent / "build" / "ChalkboardHelper.exe")
 CHROME = os.environ.get("CHROME")
-PWSH = os.environ.get("PWSH") or shutil.which("pwsh")
+PWSH = os.environ.get("PWSH") or shutil.which("pwsh")          # yalnız eski (PowerShell) yardımcıdan güncelleme testi
+MONO = [] if os.name == "nt" else [os.environ.get("MONO") or shutil.which("mono") or "mono"]
+HELPER = HELPER_EXE.exists() and (os.name == "nt" or bool(shutil.which(MONO[0]) if MONO else True))
+def helper_cmd(script=None):
+    if script: return [PWSH, "-NoProfile", "-File", str(script)]
+    return MONO + [str(HELPER_EXE)]
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="chalkboard-attack-"))
 URL = "http://localhost:8083/index.html"
 PAGE_ORIGIN = "http://localhost:8083"
@@ -32,7 +37,7 @@ def start_helper(fresh_pin=True):
     pin = D / "appdata" / "ChalkboardWallpaper" / "data" / "origin.txt"
     if fresh_pin and pin.exists(): pin.unlink()
     env = dict(os.environ, LOCALAPPDATA=str(D / "appdata"), CHALKBOARD_TEST_NOOPEN="1", CHALKBOARD_TEST_DOCS=str(D / "docs"), CHALKBOARD_TEST_LANG="tr")
-    helper_proc = subprocess.Popen([PWSH, "-NoProfile", "-File", str(HELPER_PS)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    helper_proc = subprocess.Popen(helper_cmd(), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(80):
         if alive(): return
         time.sleep(0.25)
@@ -100,7 +105,7 @@ async def main():
     srv = subprocess.Popen([sys.executable, "-m", "http.server", "8083", "--bind", "127.0.0.1"], cwd=WALL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.6)
     try:
-        if PWSH:
+        if HELPER:
             start_helper()
             # sayfanın kökeniyle eşleştir (gerçek duvar kâğıdı gibi)
             req("GET", "/ping", origin=PAGE_ORIGIN)

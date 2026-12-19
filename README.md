@@ -55,30 +55,30 @@ Write and draw right on your desktop, stick notes and to-do lists, connect them 
 
 ![Menu and boards](docs/menu-en.jpg)
 
-### Install (about 2 minutes)
+### Install (about 1 minute)
 
-1. **[Download ChalkboardWallpaper-Setup.zip](https://github.com/asafgiray/chalkboard-wallpaper/releases/latest/download/ChalkboardWallpaper-Setup.zip)**, then right-click it and choose **Extract All**.
-2. In the extracted folder, double-click **`Kurulum - Setup`**.
-   If Windows asks *"Do you want to run this file?"*, click **Run**. If it shows *"Windows protected your PC"*, click **More info → Run anyway**.
-3. Answer a few **Yes / No** questions. That's it.
+1. **[Download ChalkboardWallpaper-Setup.exe](https://github.com/asafgiray/chalkboard-wallpaper/releases/latest/download/ChalkboardWallpaper-Setup.exe)** and double-click it.
+   If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not code-signed yet).
+2. Click **Next**, pick your options, click **Install**. That's it.
 
-Setup does everything else for you, and no admin rights are needed:
+The installer opens in Turkish on Turkish Windows and in English everywhere else. It does everything else for you, and no admin rights are needed:
 
 - installs **[Lively Wallpaper](https://www.rocksdanister.com/lively/)** if you don't have it (the free, open-source app that runs this wallpaper; it asks first),
 - turns on **keyboard input** in Lively so you can type in notes, and an extra saving safety net (your old Lively settings are backed up),
 - installs the small **[helper app](#the-helper-app)** and applies the wallpaper,
-- if you want: stretches the board across **two monitors**, hides **desktop icons** (they catch your clicks), and opens the **lock screen** setting.
+- if you want: stretches the board across **two monitors**, hides **desktop icons** (they catch your clicks), and opens the **lock screen** setting,
+- adds **Chalkboard Wallpaper** to Windows **Settings → Apps**, where you can uninstall it like any other app.
 
-When it's done, click the button at the top left of your desktop.
+When it's done, click the button at the top left of your desktop. A short tour shows you around.
 
-> You do **not** need to turn off your antivirus, and please don't. Everything setup runs is plain text you can read: [`Kurulum - Setup.cmd`](Kurulum%20-%20Setup.cmd), [`setup/setup.ps1`](setup/setup.ps1).
+> You do **not** need to turn off your antivirus, and please don't. The installer and the helper are built from the source in this repository ([`installer/`](installer), [`app/`](app)) by GitHub Actions, with a signed build provenance you can verify.
 
 <details>
 <summary><b>Manual install</b> (if you prefer to do it yourself, or use Lively from the Microsoft Store)</summary>
 
 1. Install Lively Wallpaper from the Microsoft Store or with `winget install rocksdanister.LivelyWallpaper`.
 2. In Lively, click **+**, choose `dist\ChalkboardWallpaper.zip`, select **Chalkboard** and click **Apply**. With two monitors, choose **Span across screens**.
-3. Double-click `helper\install.cmd` (optional but recommended).
+3. For the helper app, run the installer anyway: it detects that Lively is already set up.
 4. Lively **Settings → Wallpaper**: set **Wallpaper input** to **Keyboard**; optionally turn on **Web browser → Disk cache**.
 5. Right-click the desktop → **View** → untick **Show desktop icons**.
 6. Lock screen: Windows **Settings → Personalization → Lock screen → Picture**.
@@ -121,7 +121,7 @@ Without the helper app, backups and PNGs go to your **Downloads** folder, and au
 
 ### The helper app
 
-The wallpaper itself is a web page, and web pages can't touch your files. The small helper app (a readable PowerShell script) adds the things that need your PC:
+The wallpaper itself is a web page, and web pages can't touch your files. The small helper app (`ChalkboardHelper.exe`, open source in [`app/`](app)) adds the things that need your PC:
 
 | | Without helper | With helper |
 |---|---|---|
@@ -132,7 +132,7 @@ The wallpaper itself is a web page, and web pages can't touch your files. The sm
 | Lock screen shows your board | ❌ | ✅ |
 | Backups and PNGs in `Documents\Chalkboard`, weekly auto backup | ❌ (Downloads only) | ✅ |
 
-It only listens on `127.0.0.1` (your own PC), never connects to the internet, doesn't read your keyboard or screen, and only accepts requests from the Chalkboard wallpaper it paired with. It can only open files that are on your desktop right now or that you picked yourself in a Windows file picker, and the opening is always done by File Explorer, exactly like a double-click. Links from notes open only if they are plain `http`/`https` addresses, and only after you confirm. It saves boards and pictures in `%LOCALAPPDATA%\ChalkboardWallpaper`, **encrypted** with your Windows account (DPAPI), so other users of the PC, or someone who copies the files, can't read them. Backups in `Documents\Chalkboard` are deliberately not encrypted, so you can restore them after reinstalling Windows or on another PC. To remove the helper, double-click **`Kaldir - Uninstall`**. Your boards and backups are kept.
+It only listens on `127.0.0.1` (your own PC), never connects to the internet, doesn't read your keyboard or screen, and only accepts requests from the Chalkboard wallpaper it paired with. It can only open files that are on your desktop right now or that you picked yourself in a Windows file picker, and the opening is always done by File Explorer, exactly like a double-click. Links from notes open only if they are plain `http`/`https` addresses, and only after you confirm. It saves boards and pictures in `%LOCALAPPDATA%\ChalkboardWallpaper`, **encrypted** with your Windows account (DPAPI), so other users of the PC, or someone who copies the files, can't read them. Backups in `Documents\Chalkboard` are deliberately not encrypted, so you can restore them after reinstalling Windows or on another PC. To remove everything, uninstall **Chalkboard Wallpaper** in Windows **Settings → Apps**. It asks whether to keep your boards; backups are never deleted.
 
 ### FAQ and troubleshooting
 
@@ -140,17 +140,17 @@ It only listens on `127.0.0.1` (your own PC), never connects to the internet, do
 |---|---|
 | Clicking doesn't draw | Make sure nothing is in front of the desktop (`Win + D`). The first click may only bring the desktop to the front. |
 | Letters appear twice in notes | It fixes itself after a few letters. If not: Settings → Advanced → *Double-letter fix: On*. |
-| I can't type in notes | Lively's keyboard input is off. Run **`Kurulum - Setup`** again, or in Lively choose **Settings → Wallpaper → Input → Keyboard**. |
-| My boards were gone after a restart | Run **`Kurulum - Setup`** again (it installs the helper), or turn on Lively's *Disk cache*. |
+| I can't type in notes | Lively's keyboard input is off. Run **`ChalkboardWallpaper-Setup.exe`** again, or in Lively choose **Settings → Wallpaper → Input → Keyboard**. |
+| My boards were gone after a restart | Run **`ChalkboardWallpaper-Setup.exe`** again (it installs the helper), or turn on Lively's *Disk cache*. |
 | Two screens show two different boards | In Lively, apply the wallpaper with **Span across screens**. |
-| Folders don't open / "pairing error" | Run **`Kurulum - Setup`** again. This is needed after re-adding the wallpaper to Lively by hand. |
+| Folders don't open / "pairing error" | Run **`ChalkboardWallpaper-Setup.exe`** again. This is needed after re-adding the wallpaper to Lively by hand. |
 | The lock screen doesn't change | Set the lock screen to **Picture** (Windows Settings → Personalization → Lock screen), then check `%LOCALAPPDATA%\ChalkboardWallpaper\helper.log`. |
-| My antivirus warns about the helper | The helper is a background PowerShell script that starts with Windows, and some antivirus tools flag that pattern. Don't turn your antivirus off. You can read the script, check it on [VirusTotal](https://www.virustotal.com), or simply skip the helper. |
+| My antivirus warns about the installer or helper | Since 4.2 the helper is a regular program instead of a script, which antivirus tools trust much more. The installer is not code-signed yet, so a new release can still get a warning. Don't turn your antivirus off: check the file on [VirusTotal](https://www.virustotal.com) and report it as a false positive to your antivirus vendor (for Kaspersky: [opentip.kaspersky.com](https://opentip.kaspersky.com)). |
 | Can I use `Ctrl+Z`? | It's left out on purpose: Lively also sends keys to the desktop, where `Ctrl+Z` undoes your last file operation. Use ↶ in the menu. |
 
 ### Updating from an older version
 
-Download the new **Setup zip** and run **`Kurulum - Setup`** again. It updates the wallpaper in place and keeps all your boards. (Older boards from version 1–3 move over automatically as **Board 1**.)
+Download the new **`ChalkboardWallpaper-Setup.exe`** and run it. Coming from 4.1 or older? It replaces the old script-based helper automatically. It updates the wallpaper in place and keeps all your boards. (Older boards from version 1–3 move over automatically as **Board 1**.)
 
 ### Privacy and security
 
@@ -193,30 +193,30 @@ Masaüstüne doğrudan yaz ve çiz, yapışkan notlar ve yapılacaklar listeleri
 
 ![Menü ve ayarlar](docs/menu-tr.jpg)
 
-### Kurulum (yaklaşık 2 dakika)
+### Kurulum (yaklaşık 1 dakika)
 
-1. **[ChalkboardWallpaper-Setup.zip dosyasını indir](https://github.com/asafgiray/chalkboard-wallpaper/releases/latest/download/ChalkboardWallpaper-Setup.zip)**, sonra üzerine sağ tıklayıp **Tümünü ayıkla**'yı seç.
-2. Çıkan klasörde **`Kurulum - Setup`** dosyasına çift tıkla.
-   Windows *"Bu dosyayı çalıştırmak istiyor musunuz?"* diye sorarsa **Çalıştır**'a, *"Windows bilgisayarınızı korudu"* derse **Ek bilgi → Yine de çalıştır**'a tıkla.
-3. Birkaç **Evet / Hayır** sorusunu yanıtla. Bu kadar.
+1. **[ChalkboardWallpaper-Setup.exe dosyasını indir](https://github.com/asafgiray/chalkboard-wallpaper/releases/latest/download/ChalkboardWallpaper-Setup.exe)** ve çift tıkla.
+   Windows *"Windows bilgisayarınızı korudu"* derse **Ek bilgi → Yine de çalıştır**'a tıkla (kurulum henüz kod imzalı değil).
+2. **İleri**'ye tıkla, seçeneklerini işaretle, **Kur**'a tıkla. Bu kadar.
 
-Gerisini kurulum kendisi yapar, yönetici izni gerekmez:
+Windows Türkçeyse kurulum Türkçe, diğer dillerde İngilizce açılır. Gerisini kendisi yapar, yönetici izni gerekmez:
 
 - **[Lively Wallpaper](https://www.rocksdanister.com/lively/)** yoksa kurar (bu duvar kâğıdını çalıştıran ücretsiz, açık kaynak program; önce sorar),
 - Lively'de notlara yazabilmen için **klavye girişini** ve kayıt için ek güvenceyi açar (eski Lively ayarların yedeklenir),
 - küçük **[yardımcı programı](#yardimci-program)** kurar ve duvar kâğıdını uygular,
-- istersen: tahtayı **iki ekrana** yayar, tıklamaları yakalayan **masaüstü simgelerini** gizler ve **kilit ekranı** ayarını açar.
+- istersen: tahtayı **iki ekrana** yayar, tıklamaları yakalayan **masaüstü simgelerini** gizler ve **kilit ekranı** ayarını açar,
+- **Chalkboard Wallpaper**'ı Windows **Ayarlar → Uygulamalar** listesine ekler; diğer programlar gibi oradan kaldırabilirsin.
 
-Bitince masaüstünün sol üstündeki düğmeye tıkla.
+Bitince masaüstünün sol üstündeki düğmeye tıkla. Kısa bir rehber sana her şeyi gösterir.
 
-> Antivirüsünü kapatman **gerekmez**, lütfen kapatma. Kurulumun çalıştırdığı her şey okuyabileceğin düz metindir: [`Kurulum - Setup.cmd`](Kurulum%20-%20Setup.cmd), [`setup/setup.ps1`](setup/setup.ps1).
+> Antivirüsünü kapatman **gerekmez**, lütfen kapatma. Kurulum ve yardımcı program bu depodaki kaynak koddan ([`installer/`](installer), [`app/`](app)) GitHub Actions'ta derlenir; doğrulanabilir imzalı bir derleme kaydı vardır.
 
 <details>
 <summary><b>Elle kurulum</b> (kendin yapmak istersen ya da Lively'yi Microsoft Store'dan kurduysan)</summary>
 
 1. Lively Wallpaper'ı Microsoft Store'dan ya da `winget install rocksdanister.LivelyWallpaper` ile kur.
 2. Lively'de **+** düğmesine tıkla, `dist\ChalkboardWallpaper.zip` dosyasını seç, **Chalkboard**'u seçip **Uygula**'ya tıkla. İki ekranın varsa **Ekranlara yay (Span)** seç.
-3. `helper\install.cmd` dosyasına çift tıkla (isteğe bağlı ama önerilir).
+3. Yardımcı program için kurulumu yine de çalıştır: Lively'nin hazır olduğunu kendisi görür.
 4. Lively **Ayarlar → Duvar kâğıdı**: **Duvar kâğıdı girişi**ni **Klavye** yap; istersen **Web tarayıcısı → Disk önbelleği**ni aç.
 5. Masaüstüne sağ tıkla → **Görünüm** → **Masaüstü simgelerini göster** işaretini kaldır.
 6. Kilit ekranı: Windows **Ayarlar → Kişiselleştirme → Kilit ekranı → Resim**.
@@ -260,7 +260,7 @@ Yardımcı program yoksa yedekler ve PNG'ler **İndirilenler** klasörüne gider
 <a id="yardimci-program"></a>
 ### Yardımcı program
 
-Duvar kâğıdının kendisi bir web sayfasıdır ve web sayfaları dosyalarına dokunamaz. Küçük yardımcı program (okunabilir bir PowerShell betiği) bilgisayar gerektiren işleri ekler:
+Duvar kâğıdının kendisi bir web sayfasıdır ve web sayfaları dosyalarına dokunamaz. Küçük yardımcı program (`ChalkboardHelper.exe`, kaynak kodu [`app/`](app) klasöründe) bilgisayar gerektiren işleri ekler:
 
 | | Yardımcısız | Yardımcıyla |
 |---|---|---|
@@ -271,7 +271,7 @@ Duvar kâğıdının kendisi bir web sayfasıdır ve web sayfaları dosyalarına
 | Kilit ekranında tahta | ❌ | ✅ |
 | `Belgeler\Chalkboard`'a yedek ve PNG, haftalık otomatik yedek | ❌ (yalnız İndirilenler) | ✅ |
 
-Yalnız `127.0.0.1`'i (kendi bilgisayarın) dinler, internete bağlanmaz, klavyeni ya da ekranını okumaz ve yalnız eşleştiği Chalkboard duvar kâğıdından gelen istekleri kabul eder. Yalnız şu an masaüstünde duran ya da senin Windows seçme penceresinde seçtiğin dosyaları açabilir; açma işini her zaman Dosya Gezgini yapar, çift tıklamakla aynıdır. Nottaki bağlantılar yalnız düz `http`/`https` adresiyse ve sen onaylayınca açılır. Tahtaları ve resimleri `%LOCALAPPDATA%\ChalkboardWallpaper` klasörüne Windows hesabınla **şifreleyerek** (DPAPI) kaydeder: bilgisayardaki diğer kullanıcılar ya da dosyaları kopyalayan biri okuyamaz. `Belgeler\Chalkboard`'daki yedekler bilerek şifresizdir; Windows'u yeniden kursan ya da başka bilgisayara geçsen de geri yükleyebilesin diye. Yardımcıyı kaldırmak için **`Kaldir - Uninstall`** dosyasına çift tıkla; tahtaların ve yedeklerin silinmez.
+Yalnız `127.0.0.1`'i (kendi bilgisayarın) dinler, internete bağlanmaz, klavyeni ya da ekranını okumaz ve yalnız eşleştiği Chalkboard duvar kâğıdından gelen istekleri kabul eder. Yalnız şu an masaüstünde duran ya da senin Windows seçme penceresinde seçtiğin dosyaları açabilir; açma işini her zaman Dosya Gezgini yapar, çift tıklamakla aynıdır. Nottaki bağlantılar yalnız düz `http`/`https` adresiyse ve sen onaylayınca açılır. Tahtaları ve resimleri `%LOCALAPPDATA%\ChalkboardWallpaper` klasörüne Windows hesabınla **şifreleyerek** (DPAPI) kaydeder: bilgisayardaki diğer kullanıcılar ya da dosyaları kopyalayan biri okuyamaz. `Belgeler\Chalkboard`'daki yedekler bilerek şifresizdir; Windows'u yeniden kursan ya da başka bilgisayara geçsen de geri yükleyebilesin diye. Her şeyi kaldırmak için Windows **Ayarlar → Uygulamalar**'da **Chalkboard Wallpaper**'ı kaldır. Tahtalarının saklanıp saklanmayacağını sorar; yedeklerine hiç dokunmaz.
 
 ### Sık sorulanlar ve sorun giderme
 
@@ -279,17 +279,17 @@ Yalnız `127.0.0.1`'i (kendi bilgisayarın) dinler, internete bağlanmaz, klavye
 |---|---|
 | Tıklayınca çizmiyor | Masaüstünün önünde pencere olmasın (`Win + D`). İlk tıklama yalnız masaüstünü öne getirebilir. |
 | Notlarda harfler iki kez çıkıyor | Birkaç harf içinde kendiliğinden düzelir. Düzelmezse Ayarlar → Gelişmiş → *Çift harf düzeltmesi: Açık*. |
-| Notlara yazamıyorum | Lively'de klavye girişi kapalı. **`Kurulum - Setup`** dosyasını yeniden çalıştır ya da Lively'de **Ayarlar → Duvar kâğıdı → Giriş → Klavye** seç. |
-| Yeniden başlatınca tahtalarım gitti | **`Kurulum - Setup`** dosyasını yeniden çalıştır (yardımcıyı kurar) ya da Lively'de *Disk önbelleği*ni aç. |
+| Notlara yazamıyorum | Lively'de klavye girişi kapalı. **`ChalkboardWallpaper-Setup.exe`** dosyasını yeniden çalıştır ya da Lively'de **Ayarlar → Duvar kâğıdı → Giriş → Klavye** seç. |
+| Yeniden başlatınca tahtalarım gitti | **`ChalkboardWallpaper-Setup.exe`** dosyasını yeniden çalıştır (yardımcıyı kurar) ya da Lively'de *Disk önbelleği*ni aç. |
 | İki ekranda iki ayrı tahta var | Duvar kâğıdını Lively'de **Ekranlara yay (Span)** ile uygula. |
-| Klasör açılmıyor / "eşleşme hatası" | **`Kurulum - Setup`** dosyasını yeniden çalıştır. Duvar kâğıdını Lively'ye elle yeniden ekledikten sonra bu gerekir. |
+| Klasör açılmıyor / "eşleşme hatası" | **`ChalkboardWallpaper-Setup.exe`** dosyasını yeniden çalıştır. Duvar kâğıdını Lively'ye elle yeniden ekledikten sonra bu gerekir. |
 | Kilit ekranı değişmiyor | Kilit ekranını **Resim** yap (Windows Ayarlar → Kişiselleştirme → Kilit ekranı), sonra `%LOCALAPPDATA%\ChalkboardWallpaper\helper.log` dosyasına bak. |
-| Antivirüs yardımcı program için uyarıyor | Yardımcı, Windows'la başlayan ve arka planda çalışan bir PowerShell betiğidir; bazı antivirüsler bu yapıyı şüpheli bulur. Antivirüsü kapatma. Betiği okuyabilir, [VirusTotal](https://www.virustotal.com)'da kontrol edebilir ya da yardımcıyı hiç kurmayabilirsin. |
+| Antivirüs kurulum ya da yardımcı için uyarıyor | 4.2'den beri yardımcı bir betik değil, normal bir programdır; antivirüsler buna çok daha az takılır. Kurulum henüz kod imzalı olmadığı için yeni bir sürümde yine uyarı çıkabilir. Antivirüsü kapatma: dosyayı [VirusTotal](https://www.virustotal.com)'da kontrol et ve antivirüs firmasına yanlış alarm olarak bildir (Kaspersky için: [opentip.kaspersky.com](https://opentip.kaspersky.com)). |
 | `Ctrl+Z` neden yok? | Bilerek yok: Lively tuşları masaüstüne de iletir ve orada `Ctrl+Z` son dosya işlemini geri alır. Menüdeki ↶ düğmesini kullan. |
 
 ### Eski sürümden güncelleme
 
-Yeni **Setup zip**'i indir ve **`Kurulum - Setup`** dosyasını yeniden çalıştır. Duvar kâğıdını yerinde günceller, tüm tahtaların kalır. (Sürüm 1–3'ten kalan tahtan kendiliğinden **Tahta 1** olarak taşınır.)
+Yeni **`ChalkboardWallpaper-Setup.exe`** dosyasını indirip çalıştır. 4.1 ya da daha eskisinden mi geliyorsun? Eski betikli yardımcıyı kendisi değiştirir. Duvar kâğıdını yerinde günceller, tüm tahtaların kalır. (Sürüm 1–3'ten kalan tahtan kendiliğinden **Tahta 1** olarak taşınır.)
 
 ### Gizlilik ve güvenlik
 
@@ -304,8 +304,9 @@ Yeni **Setup zip**'i indir ve **`Kurulum - Setup`** dosyasını yeniden çalış
 ## For developers / Geliştiriciler için
 
 ```
-Kurulum - Setup.cmd     one-click setup / tek tıkla kurulum  -> setup/setup.ps1
-Kaldir - Uninstall.cmd  remove the helper / yardımcıyı kaldır -> helper/uninstall.ps1
+installer/              Setup.exe (NSIS, Turkish/English): ChalkboardSetup.nsi, strings.nsh, artwork
+app/                    helper app (C#, .NET Framework 4.x, no dependencies): HTTP on 127.0.0.1, DPAPI storage,
+                        lock screen, icons; plus the steps the installer runs (--configure, --quit, ...)
 wallpaper/              the Lively wallpaper / Lively'ye giden duvar kâğıdı
   index.html, css/style.css
   js/main.js            start-up, Lively hooks
@@ -321,21 +322,20 @@ wallpaper/              the Lively wallpaper / Lively'ye giden duvar kâğıdı
   js/composite.js       lock screen image, PNG export
   js/i18n.js, i18n-en.js  Turkish / English
   js/dedupe.js          double-keystroke fix
-helper/                 helper app (Windows PowerShell 5.1): HTTP on 127.0.0.1, DPAPI storage
-setup/setup.ps1         finds/installs Lively, configures it, copies and applies the wallpaper
-tools/build_dist.py     builds dist/*.zip reproducibly (+ SHA256SUMS.txt)
-tests/run_tests.py      features, user behaviour, upgrades, encryption, token (Playwright + real helper on PowerShell 7)
+tools/build_app.py      builds build/ChalkboardHelper.exe (csc.exe on Windows, Mono mcs elsewhere)
+tools/build_dist.py     builds dist/ChalkboardWallpaper-Setup.exe and dist/ChalkboardWallpaper.zip (+ SHA256SUMS.txt)
+tests/run_tests.py      features, user behaviour, upgrades, encryption, token (Playwright + real helper)
 tests/stress_tests.py   extreme usage: full boards, 16 MP ink, undo storms, board-switch races, crashes
 tests/attack_tests.py   security: DNS rebinding, origin spoofing, token, malformed HTTP, DoS, JSON/PNG bombs, XSS
-tests/setup_tests.py    one-click setup against a simulated Lively
-tests/windows_smoke.py  real Windows: PowerShell 5.1, real DPAPI, install/uninstall (CI only)
+tests/setup_tests.py    installer steps against a simulated Lively, both languages, AV-safe patterns
+tests/windows_smoke.py  real Windows: csc build, real DPAPI and icons, silent install + uninstall (CI only)
 .github/workflows/      Tests (every commit), CodeQL, Scorecard, Release (on v* tags)
 ```
 
 Build / paketle:
 ```bash
-python tools/build_dist.py            # dist/ChalkboardWallpaper-Setup.zip, dist/ChalkboardWallpaper.zip
-python tools/build_dist.py --check    # are the committed zips up to date?
+python tools/build_dist.py            # dist/ChalkboardWallpaper-Setup.exe, dist/ChalkboardWallpaper.zip (needs Mono + NSIS on Linux)
+python tools/build_dist.py --check    # were the committed dist files built from the current sources?
 ```
 
 Run the tests / testleri çalıştır (no Windows needed / Windows gerekmez):

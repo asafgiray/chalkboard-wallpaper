@@ -363,7 +363,7 @@ let warnedOld = false;
 function warnOldHelper() {
   if (warnedOld || !H.ok || !H.paired || H.version >= HELPER_MIN_VERSION) return;
   warnedOld = true;
-  app.ui && app.ui.toast(T('Yardımcı programı güncelle: Kurulum - Setup.cmd dosyasını yeniden çalıştır.'), {ms: 9000});
+  app.ui && app.ui.toast(T('Yardımcı programı güncelle: ChalkboardWallpaper-Setup.exe dosyasını yeniden çalıştır.'), {ms: 9000});
 }
 function afterConnect() {
   sendSnapshot();

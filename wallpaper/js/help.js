@@ -140,7 +140,7 @@ function buildReport(sub) {
         catch (_) {}
       }
       try { await navigator.clipboard.writeText(url); U.toast(T('Bağlantı kopyalandı: tarayıcının adres çubuğuna yapıştır.'), {ms: 9000}); }
-      catch (_) { U.toast(T('Açılamadı. Yardımcı programı güncellemek için Kurulum - Setup.cmd dosyasını çalıştır.'), {ms: 9000}); }
+      catch (_) { U.toast(T('Açılamadı. Yardımcı programı güncellemek için ChalkboardWallpaper-Setup.exe dosyasını çalıştır.'), {ms: 9000}); }
     }, 'wide primary rep-send'), U.textButton('', T('Vazgeç'), () => { mode = 'list'; app.ui.refresh(); })));
 }
 export const resetMode = () => { mode = 'list'; };
