@@ -139,9 +139,9 @@ async def main():
             # ============ 2. Silgi anında görünür (madde 1) ============
             await pick(pg, "chalk"); await pg.click('#sub .sizes .sz:nth-child(5)'); await close_menu(pg)
             for y in (520, 560, 600): await drag(pg, [(700 + i * 12, y) for i in range(50)])
-            await pg.wait_for_timeout(2600)                      # boşta: katman resme geçer
-            vis = await pg.evaluate("[document.getElementById('ink').style.visibility, document.getElementById('inkimg').style.visibility]")
-            ok("2.1 boşta çizim katmanı resim olarak gösteriliyor", vis == ["hidden", "visible"], vis)
+            await pg.wait_for_timeout(2600)                      # boşta da çizim tuvali yerinde kalır (yanıp sönme yok)
+            vis = await pg.evaluate("[getComputedStyle(document.getElementById('ink')).visibility, getComputedStyle(document.getElementById('inkimg')).display]")
+            ok("2.1 boşta çizim tuvali hep görünür; resimle yer değiştirmiyor (ekran yanıp sönmez)", vis == ["visible", "none"], vis)
             before = await shot_mean(pg, 1000, 500, 1100, 620)
             await pick(pg, "eraser"); await pg.click('#sub .sizes .sz:nth-child(4)'); await close_menu(pg)
             m = pg.mouse; await m.move(1050, 480); await m.down()

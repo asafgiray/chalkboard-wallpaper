@@ -151,8 +151,13 @@ export function toggleFlag(blocks, s, e, flag) {
 export function toggleKind(blocks, s, e, kind) {
   if (cmp(s, e) > 0) [s, e] = [e, s];
   const B = copy(blocks);
-  const all = B.slice(s.b, e.b + 1).every(b => b.k === kind);
-  for (let b = s.b; b <= e.b; b++) B[b].k = all ? 'p' : kind;
+  // boş satırlar madde/başlık olmaz (seçimdeki aralıklar düz kalır)
+  const full = B.slice(s.b, e.b + 1).filter(b => blockText(b).trim() || s.b === e.b);
+  const all = full.length > 0 && full.every(b => b.k === kind);
+  for (let b = s.b; b <= e.b; b++) {
+    if (!all && !blockText(B[b]).trim() && s.b !== e.b) continue;
+    B[b].k = all ? 'p' : kind;
+  }
   return B;
 }
 // "- " / "* " / "• " ile başlayan satır madde, "# " ile başlayan başlık olur

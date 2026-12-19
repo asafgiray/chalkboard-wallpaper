@@ -6,6 +6,21 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
 ## 4.2.0 — 2026-12-18
 
 ### Added / Eklendi
+- **Fixes from testing on a real PC / Gerçek bilgisayardaki denemeden düzeltmeler:**
+  - Switching boards could empty the previous board when neither the helper nor the browser storage worked;
+    boards are now kept in memory while switching, stored without Blobs (Lively's storage rejected them), and you
+    are warned if nothing can be saved. / Tahta değişince eskisinin boşalması düzeltildi.
+  - The helper now serves every connection on its own thread: idle connections kept open by Lively's browser no
+    longer block it (the wallpaper showed "helper app required" although it was running).
+  - Drawing no longer flickers or stutters: the drawing layer stays on screen instead of being swapped for a
+    picture after every stroke; strokes pass over notes and emoji instead of getting stuck on them.
+  - Lively sends some keys twice: Enter and Backspace in notes are de-duplicated too, so bullets continue on Enter,
+    end on a second Enter, and no blank lines appear. Empty lines are no longer turned into bullets.
+  - Menus open where they belong (they flashed in the corner first); lists such as emoji scroll by dragging.
+  - Arrows connect to the note inside a frame rather than the frame, several arrows can start from one note,
+    and they leave from the note's edge.
+  - Frames hold things (notes, folders, shortcuts, pictures...), not emoji or drawings, and move smoothly.
+  - Focus mode hides drawings and emoji too, and turns itself off when you start drawing or adding something.
 - **Resize notes from any edge or corner:** drag a note's left, right, top or bottom edge or a corner; the text
   size stays the same. Picking Small/Medium/Large in the note menu goes back to a square note.
   **Notlar her kenardan ve köşeden boyutlandırılıyor;** yazı boyutu değişmez.

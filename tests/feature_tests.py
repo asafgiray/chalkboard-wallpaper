@@ -156,7 +156,7 @@ async def main():
             await pg.keyboard.type("Plan", delay=30); await pg.keyboard.press("Enter")
             await pg.keyboard.type("Bugün önemli iş var", delay=30); await pg.keyboard.press("Enter")
             await pg.keyboard.type("- süt", delay=30); await pg.keyboard.press("Enter"); await pg.keyboard.type("ekmek", delay=30)
-            await pg.keyboard.press("Enter"); await pg.keyboard.press("Enter"); await pg.keyboard.type("# Hafta", delay=30)
+            await pg.keyboard.press("Enter"); await pg.wait_for_timeout(90); await pg.keyboard.press("Enter"); await pg.keyboard.type("# Hafta", delay=30)
             await pg.keyboard.press("Enter"); await pg.keyboard.type("bak: example.com ve https://chalk.example/x.", delay=30)
             # "önemli" kelimesini seç: kalın + vurgu (çubuktan), sonra Ctrl+I
             await pg.evaluate("""()=>{const f=[...document.querySelectorAll('.note .note-text')].pop(),t=f.querySelector('.blk').firstChild.firstChild,
@@ -241,16 +241,16 @@ async def main():
             # ===================== 5. Çerçeve (grup) =====================
             await add(pg, "add-group"); await pg.keyboard.type("Yazılım", delay=30); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(200)
             await S(pg, "(()=>{const g=S.items.find(i=>i.type==='group');g.x=200;g.y=180;g.w=420;g.h=300;A.items.rerender(g);A.items.place(g);"
-                        "const n=S.items.find(i=>i.type==='sticker');n.x=300;n.y=280;A.items.place(n);A.touch()})()")
+                        "const n=S.items.find(i=>i.type==='note');n.x=300;n.y=280;A.items.place(n);A.touch()})()")
             await pg.wait_for_timeout(300)
-            st0 = await S(pg, "[S.items.find(i=>i.type==='sticker').x, S.items.find(i=>i.type==='group').title]")
+            st0 = await S(pg, "[S.items.find(i=>i.type==='note').x, S.items.find(i=>i.type==='group').title]")
             hb = await pg.locator(".item.group .g-head").bounding_box()
             await drag(pg, [(hb["x"] + 15, hb["y"] + 20), (hb["x"] + 215, hb["y"] + 20)], steps=10); await pg.wait_for_timeout(300)
-            st1 = await S(pg, "S.items.find(i=>i.type==='sticker').x")
-            ok("5.1 çerçeve başlığından taşınınca içindeki emoji de geliyor", st0[1] == "Yazılım" and abs(st1 - st0[0] - 200) < 3, (st0, st1))
+            st1 = await S(pg, "S.items.find(i=>i.type==='note').x")
+            ok("5.1 çerçeve başlığından taşınınca içindeki not da geliyor", st0[1] == "Yazılım" and abs(st1 - st0[0] - 200) < 3, (st0, st1))
             await pg.click(".item.group .g-fold"); await pg.wait_for_timeout(300)
             hidden = await pg.evaluate("[...document.querySelectorAll('.item.in-folded')].map(e=>e.className)")
-            ok("5.2 katlanınca içindekiler gizleniyor", any("sticker" in c for c in hidden), hidden)
+            ok("5.2 katlanınca içindekiler gizleniyor", any("note" in c for c in hidden), hidden)
             await pg.click("#fab"); await pg.click("#search"); await pg.keyboard.type("Yazılım", delay=30); await pg.wait_for_timeout(500)
             sr = await pg.locator(".search-results").inner_text()
             ok("5.3 arama çerçeve başlığını buluyor", "Yazılım" in sr, sr[:60])
@@ -380,6 +380,126 @@ async def main():
             p1 = await nbox()
             ok("11.5 menüden hazır boyut seçilince elle verilen boyut sıfırlanıyor", p1[4] == 0 and p1[5] == 0 and p1[0] == 160, p1)
             await pg.keyboard.press("Escape")
+
+            # ===================== 12. Gerçek bilgisayarda görülen sorunlar (Aralık 2026 geri bildirimi) =====================
+            async def nohelper_page():                     # yardımcıya ulaşamayan sayfa (kullanıcının durumu)
+                c2, p2 = await new_page(b); await c2.route("http://127.0.0.1:51777/**", lambda r: r.abort()); return c2, p2
+            NOTE = """(()=>{const A=__chalkboard;A.S.items.push({id:'keepkeep0001',type:'note',x:400,y:300,z:++A.S.zTop,rot:0,size:'m',color:'#fff27a',title:'Kalsın',text:'önemli'});A.items.sync();A.touch()})()"""
+            INKSUM = "(()=>{const c=document.getElementById('ink');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let s=0;for(let i=3;i<d.length;i+=4)s+=d[i]>0;return s})()"
+            BROKEN = {"noidb": "indexedDB.open=()=>{const r={};setTimeout(()=>{r.error=new Error('x');r.onerror&&r.onerror()},0);return r}",
+                      "noblob": "(()=>{const p=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(v,k){const has=x=>x instanceof Blob||(x&&typeof x==='object'&&Object.values(x).some(y=>y instanceof Blob));if(has(v))throw new DOMException('blob','DataError');return p.call(this,v,k)}})()"}
+            res = {}
+            for mode, js in BROKEN.items():
+                c2, p2 = await nohelper_page(); await p2.add_init_script(js)
+                await p2.goto(PAGE + "/index.html"); await ready(p2)
+                await p2.evaluate(NOTE)
+                await p2.evaluate("(()=>{const A=__chalkboard;A.S.tool='pen';A.ui.refresh()})()")
+                await drag(p2, [(200, 600), (350, 630), (500, 650)], steps=5); await p2.wait_for_timeout(1500)
+                ink0 = await p2.evaluate(INKSUM)
+                await p2.evaluate("__chalkboard.store.boards.create()"); await p2.wait_for_timeout(400)
+                first = await p2.evaluate("__chalkboard.store.boards.list()[0].id")
+                await p2.evaluate(f"__chalkboard.store.boards.switchTo('{first}')"); await p2.wait_for_timeout(700)
+                back = (await S(p2, "S.items.some(i=>i.title==='Kalsın')"), await p2.evaluate(INKSUM))
+                toast = await p2.evaluate("document.querySelector('#toast').hidden?'':document.querySelector('#toast').innerText")
+                await p2.reload(); await ready(p2); await p2.wait_for_timeout(800)
+                res[mode] = (ink0, back, await S(p2, "[S.id==='" + first + "', S.items.some(i=>i.title==='Kalsın')]"), toast)
+                await c2.close()
+            ok("12.1 tarayıcı deposu hiç çalışmasa da tahtalar arasında gidip gelince not ve çizim kaybolmuyor; kullanıcı uyarılıyor",
+               res["noidb"][1] == (True, res["noidb"][0]) and res["noidb"][0] > 100 and "kaydedilemiyor" in res["noidb"][3], res["noidb"])
+            ok("12.2 depo Blob yazamıyorsa (Lively) tahta yine kaydediliyor: yeniden açılışta doğru tahta, içeriğiyle geliyor",
+               res["noblob"][1] == (True, res["noblob"][0]) and res["noblob"][2] == [True, True] and not res["noblob"][3], res["noblob"])
+
+            c2, p2 = await nohelper_page(); await p2.goto(PAGE + "/index.html"); await ready(p2)
+            await p2.evaluate("(()=>{const A=__chalkboard;A.S.items.length=0;A.items.sync();A.S.tool='note';A.ui.refresh()})()")
+            await p2.mouse.click(1200, 600); await p2.wait_for_timeout(300)
+            kb = p2.keyboard
+            await kb.type("Liste", delay=40); await kb.press("Enter"); await p2.wait_for_timeout(100)
+            async def enter2():
+                await kb.press("Enter"); await kb.press("Enter"); await p2.wait_for_timeout(120)   # Lively her tuşu iki kez gönderiyor
+            await kb.type("- süt", delay=40); await enter2(); await kb.type("ekmek", delay=40); await enter2(); await enter2(); await kb.type("son", delay=40)
+            BL = "(()=>{const n=__chalkboard.S.items.filter(i=>i.type==='note').pop();return n.rich?n.rich.map(b=>b.k+':'+b.r.map(r=>r.x).join('')):[n.text]})()"
+            got = await p2.evaluate(BL)
+            ok("12.3 Lively'nin çift gönderdiği Enter tek satır sayılıyor: Enter maddeyi sürdürüyor, boş maddede Enter listeyi bitiriyor, fazladan boşluk yok",
+               got == ["li:süt", "li:ekmek", "p:son"], got)
+            await kb.press("Enter"); await p2.wait_for_timeout(90); await kb.press("Enter"); await p2.wait_for_timeout(90); await kb.type("x", delay=40)
+            await kb.press("Control+a"); await p2.click('#fmtbar [data-k="li"]'); await p2.wait_for_timeout(200)
+            got = await p2.evaluate(BL)
+            ok("12.4 boş satırlar seçimle birlikte madde yapılmıyor", got == ["li:süt", "li:ekmek", "li:son", "p:", "li:x"], got)
+            await kb.press("Escape"); await p2.wait_for_timeout(200)
+
+            # uzun basma menüsü ilk karesinden itibaren doğru yerde
+            await p2.evaluate("(()=>{const A=__chalkboard;A.S.tool=null;A.ui.refresh();document.querySelector('#panel').hidden=true})()")
+            nb = await p2.evaluate("(()=>{const r=__chalkboard.items.el(__chalkboard.S.items[0].id).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,r.right,r.top]})()")
+            await p2.mouse.move(nb[0], nb[1]); await p2.mouse.down(); await p2.wait_for_timeout(700)
+            first_frame = await p2.evaluate("(()=>{const r=document.querySelector('#ctx').getBoundingClientRect();return [Math.round(r.x),Math.round(r.y)]})()")
+            await p2.wait_for_timeout(300); await p2.mouse.up()
+            final = await p2.evaluate("(()=>{const r=document.querySelector('#ctx').getBoundingClientRect();return [Math.round(r.x),Math.round(r.y)]})()")
+            ok("12.5 basılı tutunca menü açıldığı anda doğru yerde (köşede belirip zıplamıyor)", abs(first_frame[0] - final[0]) < 20 and abs(first_frame[1] - final[1]) < 20 and final[0] > 100, (first_frame, final, nb))
+            await p2.evaluate("__chalkboard.ui.closeCtx()")
+
+            # emoji listesi fareyle sürüklenerek kaydırılıyor, sürükleme emoji eklemiyor
+            await p2.click("#fab"); await p2.click('#tools [data-tool="emoji"]'); await p2.wait_for_timeout(200)
+            more = p2.locator("#sub .more, #sub button:has-text('Daha fazla')")
+            if await more.count(): await more.first.click(); await p2.wait_for_timeout(200)
+            sc = await p2.evaluate("""(()=>{let n=document.querySelector('#sub .emojis');while(n&&!(n.scrollHeight>n.clientHeight+2&&/auto|scroll/.test(getComputedStyle(n).overflowY)))n=n.parentElement;
+                 if(!n)return null;n.id=n.id||'scrollme';const r=n.getBoundingClientRect();return [n.id,r.x+r.width/2,r.y+r.height-30,n.scrollTop]})()""")
+            n0 = await S(p2, "S.items.length")
+            if sc:
+                await drag(p2, [(sc[1], sc[2]), (sc[1], sc[2] - 40), (sc[1], sc[2] - 160)], steps=6); await p2.wait_for_timeout(200)
+                top1 = await p2.evaluate(f"document.getElementById('{sc[0]}').scrollTop")
+            ok("12.6 emoji listesi fareyle tutup sürükleyerek kaydırılıyor; sürükleme emoji eklemiyor", sc and top1 > sc[3] + 80 and await S(p2, "S.items.length") == n0, (sc, sc and top1))
+            await p2.keyboard.press("Escape"); await p2.evaluate("document.querySelector('#panel').hidden=true")
+
+            # oklar: çerçevenin içindeki notlara, aynı nottan birden fazla, tam kenardan
+            await p2.evaluate("""(()=>{const A=__chalkboard;A.S.items.length=0;A.S.arrows.length=0;
+              A.S.items.push({id:'grp000000001',type:'group',x:300,y:150,w:900,h:560,title:'Proje',z:1});
+              for(const [id,x,y] of [['arrA00000001',380,330],['arrB00000001',820,230],['arrC00000001',820,520]])A.S.items.push({id,type:'note',x,y,z:++A.S.zTop,rot:0,size:'s',color:'#fff27a',title:'',text:id.slice(3,4)});
+              A.S.items.push({id:'stk000000001',type:'sticker',x:640,y:430,z:++A.S.zTop,rot:0,size:'m',e:'⭐'});
+              A.items.sync();A.arrows.renderAll();A.S.tool='arrow';A.ui.refresh()})()""")
+            await p2.wait_for_timeout(300)
+            async def centre(i): return await p2.evaluate(f"(()=>{{const r=__chalkboard.items.el('{i}').querySelector('.body').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
+            a, b_, c_ = await centre("arrA00000001"), await centre("arrB00000001"), await centre("arrC00000001")
+            for tgt in (b_, c_):
+                await drag(p2, [a, ((a[0] + tgt[0]) / 2, (a[1] + tgt[1]) / 2), tgt], steps=8); await p2.wait_for_timeout(200)
+            arrows = await S(p2, "S.arrows.map(x=>[x.a.item,x.b.item])")
+            ok("12.7 aynı nottan iki ayrı nota ok çekiliyor; çerçevenin içindeki not çerçeveye değil nota bağlanıyor",
+               sorted(arrows) == [["arrA00000001", "arrB00000001"], ["arrA00000001", "arrC00000001"]], arrows)
+            edge = await p2.evaluate("""(()=>{const A=__chalkboard;const o=[];for(const ar of A.S.arrows){const g=A.arrows.geometry(ar);const b=A.items.box(A.items.find(ar.a.item));
+              const dx=Math.max(b.x-g.pA.x,0,g.pA.x-(b.x+b.w)),dy=Math.max(b.y-g.pA.y,0,g.pA.y-(b.y+b.h));o.push(Math.round(Math.hypot(dx,dy)))}return o})()""")
+            ok("12.8 oklar notun kenarından çıkıyor (en çok 4 px boşluk)", edge and max(edge) <= 4, edge)
+
+            # çerçeve: yalnız eşyalar; çıkartma ve çizim çerçeveyle taşınmaz
+            await p2.evaluate("(()=>{const A=__chalkboard;A.S.tool='pen';A.ui.refresh()})()")
+            await drag(p2, [(560, 600), (600, 620), (650, 610)], steps=5); await p2.wait_for_timeout(200)
+            ink_before = await p2.evaluate("(()=>{const c=document.getElementById('ink'),R=c.width/__chalkboard.S.world.w;const d=c.getContext('2d').getImageData(540*R,580*R,130*R,60*R).data;let s=0;for(let i=3;i<d.length;i+=4)s+=d[i]>0;return s})()")
+            mem = await p2.evaluate("__chalkboard.widgets.membersOf(__chalkboard.S.items.find(i=>i.id==='grp000000001')).map(i=>i.type).sort()")
+            await p2.evaluate("(()=>{const A=__chalkboard;A.S.tool=null;A.ui.refresh()})()")
+            hd = await p2.evaluate("(()=>{const r=__chalkboard.items.el('grp000000001').querySelector('.g-head').getBoundingClientRect();return [r.x+40,r.y+r.height/2]})()")
+            await drag(p2, [hd, (hd[0] + 40, hd[1] + 30), (hd[0] + 100, hd[1] + 60)], steps=6); await p2.wait_for_timeout(300)
+            ink_after = await p2.evaluate("(()=>{const c=document.getElementById('ink'),R=c.width/__chalkboard.S.world.w;const d=c.getContext('2d').getImageData(540*R,580*R,130*R,60*R).data;let s=0;for(let i=3;i<d.length;i+=4)s+=d[i]>0;return s})()")
+            st = await S(p2, "[S.items.find(i=>i.id==='stk000000001').x, S.items.find(i=>i.id==='arrA00000001').x]")
+            ok("12.9 çerçeveye yalnız not/klasör/kısayol gibi eşyalar dahil; çıkartma ve çizim yerinde kalıyor", mem == ["note", "note", "note"]
+               and st == [640, 480] and ink_before > 50 and ink_after == ink_before, (mem, st, ink_before, ink_after))
+
+            # kalemle not ve çıkartmanın üstünden kesintisiz çizilebiliyor
+            await p2.evaluate("(()=>{const A=__chalkboard,k=A.S.items.find(i=>i.id==='stk000000001');k.x=1250;k.y=720;A.items.place(k);A.S.tool='pen';A.ui.refresh()})()")
+            sk = await centre("stk000000001")
+            ns = await S(p2, "S.items.length")
+            v0 = await p2.evaluate("__chalkboard.ink.versionNow()")
+            await drag(p2, [(sk[0] - 90, sk[1]), (sk[0], sk[1]), (sk[0] + 90, sk[1])], steps=10); await p2.wait_for_timeout(200)
+            nx = await p2.evaluate(f"(()=>{{const c=document.getElementById('ink'),R=c.width/__chalkboard.S.world.w,s=__chalkboard.view.s;const q=__chalkboard.toWorld({sk[0]}+70,{sk[1]});const d=c.getContext('2d').getImageData(q.x*R-10,q.y*R-8,20,16).data;let n=0;for(let i=3;i<d.length;i+=4)n+=d[i]>0;return n}})()")
+            ok("12.10 kalemle çıkartmanın üstünden geçen çizgi kesintisiz (çıkartma çizimi yakalamıyor, yerinden oynamıyor)",
+               nx > 0 and await S(p2, "S.items.find(i=>i.id==='stk000000001').x") == 1250 and await p2.evaluate("__chalkboard.ink.versionNow()") == v0 + 1,
+               (nx, v0, await p2.evaluate("__chalkboard.ink.versionNow()"), await S(p2, "S.items.find(i=>i.id==='stk000000001').x")))
+
+            # odak modu: çizim ve çıkartmalar da gizli; çizime başlayınca odak modu kapanıyor
+            await p2.evaluate("(()=>{const A=__chalkboard;A.S.tool=null;A.ui.refresh()})()")
+            await p2.click("#eye"); await p2.wait_for_timeout(200)
+            vis = await p2.evaluate("[getComputedStyle(document.getElementById('ink')).visibility, getComputedStyle(__chalkboard.items.el('stk000000001')).visibility, getComputedStyle(__chalkboard.items.el('arrA00000001')).visibility]")
+            await p2.click("#fab"); await p2.click('#tools [data-tool="pen"]'); await p2.wait_for_timeout(150)
+            ok("12.11 odak modunda çizim, çıkartma ve notlar gizli; kalem seçilince odak modu kapanıyor", vis == ["hidden"] * 3
+               and await S(p2, "S.settings.focus") is False and await p2.evaluate("getComputedStyle(document.getElementById('ink')).visibility") == "visible", vis)
+            await c2.close()
 
             # ===================== 10. Rehber, yardım, hata bildirimi =====================
             for lang, first in (("tr", "Hoş geldin! 👋"), ("en", "Welcome! 👋")):

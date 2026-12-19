@@ -128,6 +128,12 @@ for _ in range(60):
     if alive(): break
     time.sleep(0.25)
 ping = alive()
+import socket
+idle = [socket.create_connection(("127.0.0.1", 51777)) for _ in range(8)]   # tarayıcının boşta açık tuttuğu bağlantılar
+t0 = time.time(); pings = sum(1 for _ in range(5) if alive())
+dt = (time.time() - t0) * 1000
+for sk in idle: sk.close()
+ok("S8.3 boşta bekleyen bağlantılar yardımcıyı kilitlemiyor (5 istek < 1 sn)", pings == 5 and dt < 1000, (pings, round(dt)))
 rc0, out0, _, _, _ = run("s8", ["--check-helper"])
 rc, out, _, _, _ = run("s8", ["--quit"])
 try: h.wait(8)

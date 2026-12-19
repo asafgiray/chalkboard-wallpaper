@@ -51,8 +51,9 @@ export function geometry(a, override) {
   const mid0 = {x: (A.c.x + B.c.x) / 2, y: (A.c.y + B.c.y) / 2};
   const dx0 = B.c.x - A.c.x, dy0 = B.c.y - A.c.y, L0 = Math.hypot(dx0, dy0) || 1;
   const ctrl = {x: mid0.x - dy0 / L0 * L0 * bend, y: mid0.y + dx0 / L0 * L0 * bend};
-  const pA = A.box ? border(A.box, A.c, bend ? ctrl : B.c, 7) : A.c;
-  const pB = B.box ? border(B.box, B.c, bend ? ctrl : A.c, 7) : B.c;
+  // Ok, kutunun tam kenarından çıkar (küçük bir boşlukla)
+  const pA = A.box ? border(A.box, A.c, bend ? ctrl : B.c, 3) : A.c;
+  const pB = B.box ? border(B.box, B.c, bend ? ctrl : A.c, 3) : B.c;
   const L = Math.hypot(pB.x - pA.x, pB.y - pA.y);
   if (L < 16) return null;
   const w = a.width, hl = 8 + w * 2.4, hw = hl * 0.55;
@@ -196,6 +197,13 @@ function bindPress(n, a) {
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     if (gesture.interceptStale()) return;
+    // Ok aracındayken bir notun üstündeki ok ucuna basmak: o nottan yeni bir ok başlatır
+    // (aynı nottan birden fazla ok çekilebilsin; eski okun tıklama alanı engel olmasın)
+    if (app.S.tool === 'arrow') {
+      const q = app.toWorld(e.clientX, e.clientY), it = app.items.itemAt(q, 0);
+      app.ui.closeCtx();
+      beginAt(q, it, e); return;
+    }
     if (app.ui.closeCtx()) return;
     const sx = e.clientX, sy = e.clientY;
     let fired = false;

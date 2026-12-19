@@ -112,7 +112,8 @@ export function membersOf(g) {
   if (g.folded && Array.isArray(g.members)) { const ids = new Set(g.members); return S.items.filter(i => ids.has(i.id)); }
   const r = frameRect(g), inR = (x, y) => x >= r.x && x <= r.x + r.w && y >= r.y + HEAD / 2 && y <= r.y + r.h;
   return S.items.filter(it => {
-    if (it === g || it.locked || app.items.hidden(it.id)) return false;
+    // Çerçeveye yalnız "eşyalar" girer (not, klasör, kısayol, resim...); emoji çıkartmaları ve çizimler girmez
+    if (it === g || it.locked || it.type === 'sticker' || app.items.hidden(it.id)) return false;
     const b = app.items.box(it);
     if (FRAME_TYPES.has(it.type)) return inR(b.x, b.y) && inR(b.x + b.w, b.y + b.h);
     return inR(b.x + b.w / 2, b.y + b.h / 2);
@@ -179,7 +180,6 @@ export function bindFrame(el, it) {
         moved = true; before = app.history.snap();
         if (long) { app.ui.closeCtx(); long = false; }
         members = membersOf(it); start = members.map(m => [m, m.x, m.y]);
-        if (!it.folded) { const r = frameRect(it); lifted = app.select.liftPoly(app.select.polyOfRect({x: r.x + 8, y: r.y + HEAD / 2 + 6, w: r.w - 16, h: r.h - HEAD / 2 - 14})); }
         el.classList.add('dragging');
       }
       it.x = ox + dx; it.y = oy + dy; app.items.place(it);

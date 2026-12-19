@@ -7,7 +7,7 @@ import {$, h, uid, rand, canvas, shade, clamp} from './util.js';
 import {NOTE_SIZES, STICKER_SIZES, FOLDER_SIZES, NOTE_COLORS, FOLDER_COLORS, LONG_PRESS_MS, DRAG_SLOP_PX,
         LIMITS, FOLDER_PATHS, ICONS} from './config.js';
 import * as gesture from './gesture.js';
-import {attachDedupe} from './dedupe.js';
+import {attachDedupe, dropKey} from './dedupe.js';
 import {T} from './i18n.js';
 import * as rich from './rich.js';
 import * as W from './widgets.js';
@@ -45,13 +45,18 @@ const LABELS = {note: 'Not', sticker: 'Emoji', folder: 'Klasör', group: 'Çerç
 export const label = it => T(LABELS[it.type] || 'Öğe');
 // Dünya noktasına en yakın öğe (mıknatıs için). pad: dünya pikseli
 export function itemAt(p, pad = 0, exceptId = null) {
-  let best = null, bestD = Infinity;
+  let best = null, bestD = Infinity, bestA = Infinity;
   for (const it of app.S.items) {
     if (it.id === exceptId || hiddenIds.has(it.id)) continue;
     const b = box(it);
     const dx = Math.max(b.x - p.x, 0, p.x - (b.x + b.w)), dy = Math.max(b.y - p.y, 0, p.y - (b.y + b.h));
     const d = Math.hypot(dx, dy);
-    if (d <= pad && (d < bestD || (d === bestD && (it.z || 0) > (best.z || 0)))) { best = it; bestD = d; }
+    if (d > pad) continue;
+    // Aynı uzaklıkta: çerçeve/masaüstü alanı yerine içindeki öğe, sonra daha küçük olan, sonra üstteki
+    const fr = W.FRAME_TYPES.has(it.type), bfr = best && W.FRAME_TYPES.has(best.type);
+    const better = !best || d < bestD - 0.5 || (Math.abs(d - bestD) <= 0.5 &&
+      (bfr !== fr ? bfr : (b.w * b.h !== bestA ? b.w * b.h < bestA : (it.z || 0) > (best.z || 0))));
+    if (better) { best = it; bestD = d; bestA = b.w * b.h; }
   }
   return best;
 }
@@ -291,6 +296,7 @@ function bindRich(f, n, el) {
     }
     if (k === 'Enter') {
       ev.preventDefault();
+      if (dropKey(ev, 'insertParagraph')) return;              // Lively'nin çift gönderdiği Enter: tek satır
       let blocks = rich.parse(f), sel = cur(), pos = sel.s;
       if (!sel.collapsed) { const d = rich.deleteRange(blocks, sel.s, sel.e); blocks = d.blocks; pos = d.pos; }
       if (blocks.length >= 200) return;
@@ -301,7 +307,9 @@ function bindRich(f, n, el) {
       const r = k === 'Backspace' ? (sel.s.o === 0 ? rich.backspaceAtStart(blocks, sel.s) : null)
                                   : (sel.s.o === rich.blockText(blocks[sel.s.b] || {r: []}).length ? rich.deleteAtEnd(blocks, sel.s) : null);
       if (!r) return;
-      ev.preventDefault(); apply(r.blocks, r.pos);
+      ev.preventDefault();
+      if (dropKey(ev, k === 'Backspace' ? 'deleteContentBackward' : 'deleteContentForward')) return;
+      apply(r.blocks, r.pos);
     }
   });
   f.addEventListener('beforeinput', ev => {
@@ -698,6 +706,7 @@ function bindResize(el, it) {
       if (d !== 'n' && d !== 's') { it.nw = Math.round(w); body.style.setProperty('--nw', it.nw + 'px'); }
       if (d !== 'e' && d !== 'w') { it.nh = Math.round(hh); body.style.setProperty('--nh', it.nh + 'px'); }
       it.x = Math.round(x); it.y = Math.round(y); place(it, el);
+      boxes.set(it.id, {w: el.offsetWidth, h: el.offsetHeight});
       app.arrows.updateFor(it.id); changed = true;
     };
     const up = () => {

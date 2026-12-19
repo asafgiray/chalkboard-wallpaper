@@ -22,10 +22,10 @@ canvas,img,svg{display:block}
 #shape-preview{pointer-events:none;overflow:visible;width:1px;height:1px;display:none}
 #shape-preview path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none}
 /* odak modu: tahtadaki her şey gizli, yalnız arka plan ve menü */
-body.focus #stage,body.focus #ring{visibility:hidden}
+body.focus #stage,body.focus #ring,body.focus #stage *{visibility:hidden!important}
 #inkimg,#ink{pointer-events:none}
-#ink{visibility:hidden}
-#inkimg{visibility:hidden}
+#ink{visibility:visible}
+#inkimg{visibility:hidden;display:none}
 #surface{width:100%;height:100%;touch-action:none}
 #arrows{pointer-events:none;overflow:visible}
 #items{position:absolute;left:0;top:0;width:0;height:0}
@@ -41,6 +41,12 @@ body[data-tool="shape"] .arrow .hit,body[data-tool="note"] .arrow .hit,body[data
 
 /* ---------- Öğeler ---------- */
 .item{position:absolute;left:0;top:0;touch-action:none;will-change:auto}
+/* Çizerken notlar/çıkartmalar fareyi yakalamasın: çizgi onların üstünden kesintisiz geçer */
+body.stroking #items,body.stroking #arrows{pointer-events:none}
+body.stroking #items *{pointer-events:none!important}
+/* Çizim araçlarında çıkartmalar da çizimin bir parçası gibi davranır: üzerlerinden çizilebilir */
+body[data-tool="pen"] .sticker,body[data-tool="chalk"] .sticker,body[data-tool="marker"] .sticker,
+body[data-tool="eraser"] .sticker,body[data-tool="shape"] .sticker{pointer-events:none}
 .item .body{transform:rotate(var(--r,0deg));transition:transform .18s ease,box-shadow .18s ease,filter .18s ease}
 .item.holding .body{transform:rotate(var(--r,0deg)) scale(.96);transition:transform .55s ease}
 .item.dragging{will-change:transform}
@@ -161,7 +167,8 @@ body[data-tool="arrow"] .rz,.note.locked .rz,.note.editing .rz-n{display:none}
 #board-chip .car{color:var(--ui-dim);font-size:10px}
 .icon-btn:disabled{opacity:.3;cursor:default}
 #panel[hidden],#ctx[hidden],#toast[hidden]{display:none}
-@keyframes pop{from{opacity:0;transform:scale(.95) translateY(-4px)}to{opacity:1;transform:none}}
+/* "scale"/"translate" özellikleri: konumu veren transform ile birleşir, onu ezmez (menüler yerinde açılır) */
+@keyframes pop{from{opacity:0;scale:.95;translate:0 -4px}to{opacity:1;scale:1;translate:0 0}}
 .tools{display:flex;gap:3px;align-items:center}
 .tools .sep{width:1px;height:24px;background:var(--ui-line);margin:0 3px}
 .tools button{width:40px;height:40px;border-radius:11px;border:0;background:transparent;color:var(--ui-dim);display:grid;place-items:center;cursor:pointer;padding:0;transition:background .15s,color .15s}
@@ -446,3 +453,5 @@ body[data-tool="select"] #surface{cursor:crosshair}
 #coach .co-text{font-size:13.5px;line-height:1.45;color:#d6d3cc}
 #coach .co-btns{display:flex;align-items:center;gap:6px;margin-top:4px}
 #coach .co-btns .grow{flex:1}
+.drag-scrolling{cursor:grabbing;user-select:none}
+.drag-scrolling *{pointer-events:none}

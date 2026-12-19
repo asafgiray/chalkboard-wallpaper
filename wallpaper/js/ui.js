@@ -27,6 +27,7 @@ export function init() {
     const b = e.target.closest('button[data-tool]'); if (!b) return;
     selectTool(app.S.tool === b.dataset.tool ? null : b.dataset.tool);
   });
+  dragScroll(ui); dragScroll(ctxEl);
   // Menülerdeki tıklamalar tahtaya geçmesin
   for (const el of [ui, ctxEl, toastEl]) el.addEventListener('pointerdown', e => {
     if (gesture.interceptStale()) e.preventDefault();
@@ -55,7 +56,7 @@ export function init() {
     if (f.size > 300 * 1024 * 1024) { toast(T('Dosya çok büyük.')); return; }
     offerRestore(await f.text());
   });
-  app.ui = {refresh, refreshStatus, openCtx, openCtxAt, closeCtx, toast, undoToast, title, swatchRow, seg, row, textButton, deleteButton,
+  app.ui = {setFocus, refresh, refreshStatus, openCtx, openCtxAt, closeCtx, toast, undoToast, title, swatchRow, seg, row, textButton, deleteButton,
             emojiPicker, countEmoji, palette, icon: n => ICONS[n], pickFolder, releaseTool, hint,
             selectNone: close => { selectTool(null); if (close) closeMenu(); }};
   app.closeMenu = closeMenu;
@@ -684,6 +685,47 @@ async function onGifFile() {
   refresh();
 }
 
+/* ---------------- Sürükleyerek kaydırma ----------------
+   Lively fare tekerleğini ve orta tuşu duvar kâğıdına her zaman iletmiyor. Bu yüzden kaydırılabilen
+   her liste (emoji, arama, yardım...) fareyle tutup sürüklenerek de kaydırılabilir. */
+function scrollParent(el, root) {
+  for (let n = el; n && n !== root.parentNode; n = n.parentElement) {
+    if (n.scrollHeight > n.clientHeight + 2) {
+      const o = getComputedStyle(n).overflowY;
+      if (o === 'auto' || o === 'scroll') return n;
+    }
+  }
+  return null;
+}
+function dragScroll(root) {
+  root.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== 1) return;
+    if (e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+    const sc = scrollParent(e.target, root); if (!sc) return;
+    if (e.button === 1) e.preventDefault();
+    const sy = e.clientY, top0 = sc.scrollTop, id = e.pointerId;
+    let moved = false;
+    const mv = ev => {
+      if (ev.pointerId !== id) return;
+      const dy = ev.clientY - sy;
+      if (!moved && Math.abs(dy) < 6) return;
+      if (!moved) { moved = true; try { sc.setPointerCapture(id); } catch (_) {} sc.classList.add('drag-scrolling'); }
+      sc.scrollTop = top0 - dy;
+    };
+    const up = ev => {
+      if (ev.pointerId !== id) return;
+      window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
+      sc.classList.remove('drag-scrolling');
+      if (moved) {                                    // kaydırma bir tıklama sayılmasın (emoji eklenmesin)
+        const kill = c => { c.stopPropagation(); c.preventDefault(); window.removeEventListener('click', kill, true); };
+        window.addEventListener('click', kill, true);
+        setTimeout(() => window.removeEventListener('click', kill, true), 0);
+      }
+    };
+    window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
+  }, true);
+}
+
 /* ---------------- Uzun basma menüsü ---------------- */
 export function openCtx(anchor, build) {
   const r = anchor.getBoundingClientRect();
@@ -702,7 +744,8 @@ function show(build, pos) {
   build(ctxEl);
   ctxEl.hidden = false;
   const [x, y] = pos(ctxEl.offsetWidth, ctxEl.offsetHeight);
-  ctxEl.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+  // left/top ile: açılış animasyonu (transform) konumu ezmesin, menü önce köşede belirip sonra zıplamasın
+  ctxEl.style.left = Math.round(x) + "px"; ctxEl.style.top = Math.round(y) + "px";
 }
 export function closeCtx() {
   if (ctxEl.hidden) return false;

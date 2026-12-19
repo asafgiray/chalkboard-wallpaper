@@ -24,8 +24,24 @@ const idb = (() => {
   const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => {
     const t = db.transaction('kv', mode), q = fn(t.objectStore('kv'));
     t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
-  return {get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k))};
+  // Blob'lar ham bayt olarak saklanır: bazı gömülü tarayıcılar (Lively) IndexedDB'ye Blob yazamıyor
+  const pack = async v => {
+    if (v instanceof Blob) return {__blob: await v.arrayBuffer(), type: v.type};
+    if (v && typeof v === 'object' && v.ink instanceof Blob) return {...v, ink: await pack(v.ink)};
+    return v;
+  };
+  const unpack = v => {
+    if (v && v.__blob instanceof ArrayBuffer) return new Blob([v.__blob], {type: v.type || ''});
+    if (v && typeof v === 'object' && v.ink && v.ink.__blob instanceof ArrayBuffer) return {...v, ink: unpack(v.ink)};
+    return v;
+  };
+  return {get: async k => unpack(await tx('readonly', s => s.get(k))),
+          set: async (k, v) => { const p = await pack(v); return tx('readwrite', s => s.put(p, k)); },
+          del: k => tx('readwrite', s => s.delete(k))};
 })();
+// Bu oturumda açılmış her tahtanın son hâli: diske yazılamasa bile tahtalar arasında geçişte içerik kaybolmaz
+const mem = new Map();
+let localFailed = false, warnedLocal = false;
 const idbGet = k => idb.get(k).catch(() => null);
 
 /* ---------------- Yardımcı program istemcisi ---------------- */
@@ -138,6 +154,8 @@ export function touch(content = true) {
   S.updated = now; IX.updated = now;
   const e = entry(S.id); if (e) { e.updated = now; e.name = S.name; }
   if (content) editedSinceLoad = true;
+  // odak modunda bir şey çizilir/eklenirse tahta yeniden görünür
+  if (content && S.settings && S.settings.focus && app.ui && app.ui.setFocus) app.ui.setFocus(false, true);
   saveLocal(); pushHelper();
   sendSnapshot();
 }
@@ -149,11 +167,19 @@ function touchIndex() {
 
 async function saveLocalNow() {
   const S = app.S; if (!S || !IX) return;
-  try {
-    await idb.set('index', serializeIndex(IX));
-    const ink = await app.ink.getBlob();
-    if (app.S === S) await idb.set('board:' + S.id, {meta: serializeBoard(S), ink});
-  } catch (err) { console.warn('Kayıt hatası', err); }
+  let ink = null, rec = null;
+  try { ink = await app.ink.getBlob(); } catch (_) {}
+  if (app.S !== S) return;
+  rec = {meta: serializeBoard(S), ink};
+  mem.set(S.id, rec);
+  let ok = true;
+  try { await idb.set('board:' + S.id, rec); } catch (err) { ok = false; console.warn('Kayıt hatası', err); }
+  try { await idb.set('index', serializeIndex(IX)); } catch (err) { ok = false; console.warn('Kayıt hatası', err); }
+  localFailed = !ok;
+  if (!ok && !H.synced && !warnedLocal) {
+    warnedLocal = true;
+    app.ui && app.ui.toast(T('Tahtalar bu bilgisayara kaydedilemiyor. Yardımcı programı çalıştırın (? > Yardım).'), {ms: 8000});
+  }
 }
 const saveLocal = debounce(saveLocalNow, 1200);
 
@@ -211,11 +237,12 @@ async function applyBoard(meta, inkSrc, id) {
 }
 // Bir tahtanın en yeni kopyası (yerel ya da yardımcı)
 async function readBest(id) {
-  const local = await idbGet('board:' + id);
+  const local = await idbGet('board:' + id), m = mem.get(id);
   let remote = null;
   try { remote = await readRemoteBoard(id); } catch (_) {}
-  const lu = local && local.meta ? local.meta.updated || 0 : -1, ru = remote ? remote.meta.updated || 0 : -1;
-  if (remote && ru >= lu) return {...remote, from: 'remote'};
+  const lu = local && local.meta ? local.meta.updated || 0 : -1, ru = remote ? remote.meta.updated || 0 : -1, mu = m ? m.meta.updated || 0 : -1;
+  if (remote && ru >= lu && ru >= mu) return {...remote, from: 'remote'};
+  if (m && mu >= lu) return {...m, from: 'memory'};
   if (local && local.meta) return {...local, from: 'local'};
   return null;
 }
@@ -403,6 +430,7 @@ async function exclusive(fn) {
   }
 }
 async function writeBoard(meta, ink) {
+  mem.set(meta.id, {meta, ink});
   await idb.set('board:' + meta.id, {meta, ink}).catch(() => {});
   if (v4() && H.synced) { try { await pushBoard(meta, ink); } catch (_) { lost(); } }
 }
@@ -426,6 +454,7 @@ export const boards = {
         touchIndex();
       }
       wantBoard = null;
+      await saveLocal.flush();                 // etkin tahta hemen kaydedilsin (yeniden açılışta doğru tahta gelsin)
       sendSnapshot();
       app.ui && app.ui.refresh();
       return {ok: true};
@@ -445,6 +474,7 @@ export const boards = {
       await applyBoard({...newBoard(cur.w, cur.h, cur.R, nm, id), updated: now}, null, id);
       pushedInk.delete(id);
       touch(false);
+      await saveLocal.flush();
       return {ok: true, id};
     });
   },
@@ -466,6 +496,7 @@ export const boards = {
       if (app.S.id === id) copy = {meta: serializeBoard(app.S), ink: await app.ink.getBlob()};
       else copy = await readBest(id);
       IX.boards.splice(pos, 1);
+      mem.delete(id);
       await idb.del('board:' + id).catch(() => {});
       if (v4() && H.synced) { try { await postJSON(`/board/${id}/delete`, {}); } catch (_) { lost(); } }
       if (app.S.id === id) { IX.active = IX.boards[Math.max(0, pos - 1)].id; await loadActive(); }

@@ -477,7 +477,9 @@ namespace Chalkboard
 
         // ---------- Ana döngü ----------
         static byte[] PendingSnapshot; static string PendingExt; static DateTime PendingSince;
-        static bool Quit;
+        static volatile bool Quit;
+        static int Open;
+        static readonly object Gate = new object();
 
         public static int RunServer()
         {
@@ -500,35 +502,50 @@ namespace Chalkboard
             try { OptimizeFolders(); } catch (Exception e) { Log("Klasör temizliği: " + e.Message); }
             try { OptimizeImages(); } catch (Exception e) { Log("Resim temizliği: " + e.Message); }
 
+            // Zamanlı işler (kilit ekranı resmi, otomatik yedek) ayrı bir iş parçacığında, saniyede 4 kez bakılır
+            var timer = new Thread(() =>
+            {
+                while (!Quit)
+                {
+                    Thread.Sleep(250);
+                    try
+                    {
+                        lock (Gate)
+                        {
+                            if (PendingSnapshot != null && (DateTime.Now - PendingSince).TotalMilliseconds > 1500)
+                            {
+                                var snap = PendingSnapshot; var ext = PendingExt; PendingSnapshot = null;
+                                try { SetLockScreenImage(snap, ext); } catch (Exception e) { Log("Kilit ekranı ayarlanamadı: " + Inner(e).Message); }
+                            }
+                            if (DateTime.Now >= NextAutoCheck)
+                            {
+                                NextAutoCheck = Env("CHALKBOARD_TEST_AUTO_FIRST_SEC") != null ? DateTime.Now.AddSeconds(2) : DateTime.Now.AddMinutes(15);
+                                try { AutoBackup(); } catch (Exception e) { Log("Otomatik yedek alınamadı: " + e.Message); }
+                            }
+                        }
+                    }
+                    catch (Exception e) { Log("Zamanlayıcı hatası: " + e.Message); }
+                }
+            }) { IsBackground = true, Name = "timer" };
+            timer.Start();
+
+            // Her bağlantı ayrı iş parçacığında okunur: tarayıcının boşta açık tuttuğu bağlantılar diğer
+            // istekleri bekletemez. İstekler yine de sırayla işlenir (Gate), dosyalar aynı anda yazılmaz.
             while (!Quit)
             {
-                try
+                TcpClient client;
+                try { client = listener.AcceptTcpClient(); }
+                catch (Exception e) { if (Quit) break; Log("Bağlantı hatası: " + e.Message); Thread.Sleep(200); continue; }
+                if (Interlocked.Increment(ref Open) > 64) { Interlocked.Decrement(ref Open); try { client.Close(); } catch { } continue; }   // aşırı bağlantıya sınır
+                new Thread(() =>
                 {
-                    if (listener.Pending())
-                    {
-                        var client = listener.AcceptTcpClient();
-                        try { HandleClient(client); }
-                        catch (Exception e) { Log("İstek hatası: " + e.Message); }
-                        finally { try { client.Close(); } catch { } }
-                    }
-                    else
-                    {
-                        if (PendingSnapshot != null && (DateTime.Now - PendingSince).TotalMilliseconds > 1500)
-                        {
-                            var snap = PendingSnapshot; var ext = PendingExt; PendingSnapshot = null;
-                            try { SetLockScreenImage(snap, ext); } catch (Exception e) { Log("Kilit ekranı ayarlanamadı: " + Inner(e).Message); }
-                        }
-                        if (DateTime.Now >= NextAutoCheck)
-                        {
-                            NextAutoCheck = Env("CHALKBOARD_TEST_AUTO_FIRST_SEC") != null ? DateTime.Now.AddSeconds(2) : DateTime.Now.AddMinutes(15);
-                            try { AutoBackup(); } catch (Exception e) { Log("Otomatik yedek alınamadı: " + e.Message); }
-                        }
-                        Thread.Sleep(40);
-                    }
-                }
-                catch (Exception e) { Log("Döngü hatası: " + e.Message); Thread.Sleep(1000); }
+                    try { HandleClient(client); }
+                    catch (Exception e) { Log("İstek hatası: " + e.Message); }
+                    finally { try { client.Close(); } catch { } Interlocked.Decrement(ref Open); }
+                    if (Quit) { try { listener.Stop(); } catch { } }
+                }) { IsBackground = true }.Start();
             }
-            listener.Stop();
+            try { listener.Stop(); } catch { }
             Log("Kapatıldı");
             GC.KeepAlive(mutex);
             return 0;

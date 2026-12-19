@@ -100,7 +100,8 @@ namespace Chalkboard
             if (hostHdr != "127.0.0.1:" + Port && hostHdr != "localhost:" + Port) { c.J(403, "{\"error\":\"host\"}"); return; }
             // 2) Kaynak (Origin) ve eşleşme
             string origin = H("origin");
-            string access = TestAccess(origin, H("sec-fetch-site"));
+            string access;
+            lock (Gate) access = TestAccess(origin, H("sec-fetch-site"));
             if (access == "deny") { DenyLog(origin + " " + method + " " + path); c.J(403, "{\"error\":\"origin\"}"); return; }
             if (origin.Length > 0)
                 c.Cors = "Access-Control-Allow-Origin: " + origin + "\r\nVary: Origin\r\nAccess-Control-Allow-Methods: GET, POST\r\n" +
@@ -141,7 +142,7 @@ namespace Chalkboard
                     got += n;
                 }
             }
-            Route(c, route, method, path, query, access, boardId, itemId, body);
+            lock (Gate) Route(c, route, method, path, query, access, boardId, itemId, body);
         }
 
         static void Route(Ctx c, string route, string method, string path, string query, string access, string boardId, string itemId, byte[] body)

@@ -50,6 +50,13 @@ export function decide(inputType, data, now, mode) {
   return false;
 }
 export const state = () => ({dup: st.dup});
+// Sayfanın keydown'da kendisi işlediği tuşlar (Enter, geri silme) için: beforeinput hiç gelmediğinden
+// çift gelen kopya burada ayıklanır. true dönerse tuş yok sayılmalı.
+export function dropKey(e, inputType) {
+  if (e.isComposing) return false;
+  const mode = app.S ? app.S.settings.dupFix : 'auto';
+  return decide(inputType, null, e.timeStamp || performance.now(), mode);
+}
 export function reset() { st.sig = ''; st.t = 0; st.dropped = false; st.recent = []; setDup(false); }
 
 function onBeforeInput(e) {

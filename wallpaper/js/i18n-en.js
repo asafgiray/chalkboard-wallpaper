@@ -382,5 +382,6 @@ export const EN = {
   'Atla': 'Skip',
   'Geri': 'Back',
   'İleri': 'Next',
-  'Başla': 'Let\'s go'
+  'Başla': 'Let\'s go',
+  'Tahtalar bu bilgisayara kaydedilemiyor. Yardımcı programı çalıştırın (? > Yardım).': 'Your boards can’t be saved on this PC. Make sure the helper app is running (? > Help).'
 };

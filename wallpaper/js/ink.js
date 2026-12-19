@@ -105,10 +105,9 @@ function showCanvas() {
   if (ink.style.visibility !== 'visible') ink.style.visibility = 'visible';
   if (img.style.visibility !== 'hidden') img.style.visibility = 'hidden';
 }
-function scheduleSwap(ms = 1500) {
-  clearTimeout(swapT);
-  swapT = setTimeout(swapToImage, ms);
-}
+// Tuval her zaman görünür kalır. Eskiden boştayken tuval yerine aynı görüntünün resmi gösteriliyordu;
+// gerçek bilgisayarlarda (Lively) her çizimde katman değişimi ekranın yanıp sönmesine ve takılmaya yol açıyordu.
+function scheduleSwap() { clearTimeout(swapT); }
 async function swapToImage() {
   if (stroke) return scheduleSwap();
   const v = version;
@@ -325,6 +324,7 @@ function chalkStamps(color, size) {
 
 /* ---------------- Çizim ---------------- */
 function startStroke(p, e) {
+  document.body.classList.add('stroking');
   try { surface.setPointerCapture(e.pointerId); } catch (_) {}
   showCanvas();
   clearTimeout(swapT);
@@ -416,6 +416,7 @@ function queuePoint(p) {
   if (!frameQueued) { frameQueued = true; requestAnimationFrame(flush); }
 }
 function endStroke() {
+  document.body.classList.remove('stroking');
   const s = stroke; if (!s) return;
   flush();
   if (s.tool === 'marker') paintMarker();
@@ -434,6 +435,7 @@ function endStroke() {
   markChanged(); app.touch();
 }
 function cancelStroke() {
+  document.body.classList.remove('stroking');
   if (!stroke) return;
   stroke = null; queue.length = 0;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -479,6 +481,7 @@ function moveRing(x, y) {
 /* ---------------- Şekiller: kutu, daire (elips), düz çizgi ---------------- */
 const NS = 'http://www.w3.org/2000/svg';
 function startShape(p, e) {
+  document.body.classList.add('stroking');
   try { surface.setPointerCapture(e.pointerId); } catch (_) {}
   const c = app.S.settings.shape;
   shape = {kind: c.kind, style: c.style, color: c.color, size: c.size, a: p, b: p};
@@ -519,6 +522,7 @@ function drawPreview() {
   preview.append(path);
 }
 function endShape() {
+  document.body.classList.remove('stroking');
   const sh = shape; if (!sh) return;
   shape = null; gesture.clearIf('shape');
   preview.innerHTML = ''; preview.style.display = 'none';
@@ -555,5 +559,6 @@ function endShape() {
   markChanged(); app.touch();
 }
 function cancelShape() {
+  document.body.classList.remove('stroking');
   shape = null; preview.innerHTML = ''; preview.style.display = 'none';
 }

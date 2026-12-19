@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Chalkboard
@@ -172,7 +173,13 @@ namespace Chalkboard
                                                         { "file", "CHALKBOARD_TEST_PICK_FILE" }, { "image", "CHALKBOARD_TEST_PICK_IMAGE" } };
             string t;
             if (map.TryGetValue(kind, out t) && Env(t) != null) return Env(t);
-            return FormsPicker(kind);
+            // Windows'un seçme pencereleri tek daireli (STA) iş parçacığı ister
+            string result = null; Exception err = null;
+            var th = new Thread(() => { try { result = FormsPicker(kind); } catch (Exception e) { err = e; } });
+            th.SetApartmentState(ApartmentState.STA); th.IsBackground = true;
+            th.Start(); th.Join();
+            if (err != null) throw err;
+            return result;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
