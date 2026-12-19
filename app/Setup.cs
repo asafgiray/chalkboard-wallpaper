@@ -49,6 +49,7 @@ namespace Chalkboard
                 if (args.Contains("--find-lively")) { var l = FindLively(); if (l == null) return 1; Out.WriteLine(l.Kind + "|" + (l.Exe ?? "")); return 0; }
                 if (args.Contains("--configure")) return Configure(args);
                 if (args.Contains("--remove-wallpaper")) return RemoveWallpaper();
+                if (args.Contains("--check-helper")) return CheckHelper();
             }
             catch (Exception e) { Say("✗ Beklenmeyen hata: " + e.Message, "✗ Unexpected error: " + e.Message); return 1; }
             return 2;
@@ -81,6 +82,21 @@ namespace Chalkboard
             while (DateTime.UtcNow < end && HelperAlive()) Thread.Sleep(200);
             Thread.Sleep(300);
             return HelperAlive() ? 1 : 0;
+        }
+
+        // Kurulumdan sonra yardımcı yanıt veriyor mu? (en çok 15 sn bekler)
+        static int CheckHelper()
+        {
+            var end = DateTime.UtcNow.AddSeconds(Test ? 3 : 15);
+            while (DateTime.UtcNow < end)
+            {
+                if (HelperAlive()) { Good("Yardımcı program çalışıyor.", "The helper app is running."); return 0; }
+                Thread.Sleep(300);
+            }
+            string crash = Path.Combine(Lad, "ChalkboardWallpaper", "helper-crash.log"), log = Path.Combine(Lad, "ChalkboardWallpaper", "helper.log");
+            Warn("Yardımcı program yanıt vermiyor. Virüs koruması engellemiş olabilir; ayrıntılar: " + (File.Exists(crash) ? crash : log),
+                 "The helper app is not responding. Antivirus software may have blocked it; details: " + (File.Exists(crash) ? crash : log));
+            return 1;
         }
 
         // ---------- Lively ----------

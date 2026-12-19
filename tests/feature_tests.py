@@ -343,6 +343,44 @@ async def main():
               A.S.settings.lang='tr';A.applySettings();A.items.renderAll();return [...new Set(out)]})()""")
             ok("9.7 tüm menüler ve öğe ayarları iki dilde de karışmıyor (İngilizcede Türkçe, Türkçede İngilizce yok)", not leaks, leaks[:8])
 
+            # ===================== 11. Notu kenarlardan ve köşelerden boyutlandırma =====================
+            await pg.keyboard.press("Escape"); await pg.evaluate("(()=>{const A=__chalkboard;A.ui.selectNone&&A.ui.selectNone(true);document.querySelector('#panel').hidden=true;A.ui.closeCtx()})()")
+            await pg.evaluate("""(()=>{const A=__chalkboard;A.S.items.push({id:'rzrzrzrz0001',type:'note',x:700,y:420,z:++A.S.zTop,rot:0,size:'m',color:'#fff27a',title:'Boyut',text:'kenardan çek'});A.items.sync();A.touch()})()""")
+            await pg.wait_for_timeout(300)
+            async def hbox(d):
+                return await pg.evaluate(f"(()=>{{const r=document.querySelector('[data-rz={d}]',null);const el=__chalkboard.items.el('rzrzrzrz0001').querySelector('[data-rz={d}]').getBoundingClientRect();return [el.x+el.width/2,el.y+el.height/2]}})()")
+            async def nbox(): return await pg.evaluate("(()=>{const b=__chalkboard.items.el('rzrzrzrz0001').querySelector('.body');const n=__chalkboard.S.items.find(i=>i.id==='rzrzrzrz0001');return [b.offsetWidth,b.offsetHeight,n.x,n.y,n.nw||0,n.nh||0]})()")
+            w0 = await nbox()
+            x, y = await hbox("e"); await drag(pg, [(x, y), (x + 60, y), (x + 120, y)], steps=4); await pg.wait_for_timeout(150)
+            e1 = await nbox()
+            x, y = await hbox("w"); await drag(pg, [(x, y), (x - 40, y), (x - 80, y)], steps=4); await pg.wait_for_timeout(150)
+            w1 = await nbox()
+            x, y = await hbox("s"); await drag(pg, [(x, y), (x, y + 50), (x, y + 100)], steps=4); await pg.wait_for_timeout(150)
+            s1 = await nbox()
+            x, y = await hbox("n"); await drag(pg, [(x, y), (x, y - 30), (x, y - 60)], steps=4); await pg.wait_for_timeout(150)
+            n1 = await nbox()
+            sc = await pg.evaluate("__chalkboard.view.s")
+            ok("11.1 not sağdan, soldan, alttan ve üstten büyüyor; sol/üst kenarda karşı kenar yerinde kalıyor",
+               e1[0] > w0[0] + 80 and w1[0] > e1[0] + 50 and abs((w1[2] + w1[0]) - (e1[2] + e1[0])) <= 2 and s1[1] > w1[1] + 60
+               and n1[1] > s1[1] + 35 and abs((n1[3] + n1[1]) - (s1[3] + s1[1])) <= 2, (w0, e1, w1, s1, n1, sc))
+            x, y = await hbox("se"); await drag(pg, [(x, y), (x - 400, y - 400), (x - 900, y - 900)], steps=4); await pg.wait_for_timeout(150)
+            m1 = await nbox()
+            ok("11.2 köşeden küçültülüyor ama en küçük boyutun altına inmiyor (120 x 90)", m1[4] == 120 and m1[5] == 90 and m1[0] >= 120, m1)
+            await pg.evaluate("__chalkboard.history.undo()"); await pg.wait_for_timeout(150)
+            u1 = await nbox()
+            ok("11.3 boyutlandırma tek adımda geri alınıyor", u1[:4] == n1[:4], (u1, n1))
+            await pg.wait_for_timeout(1500)
+            await pg.reload(); await ready(pg, True); await pg.wait_for_timeout(1200)
+            r1 = await nbox()
+            ok("11.4 elle verilen boyut kaydediliyor ve yeniden açılışta geri geliyor", r1[:4] == n1[:4], (r1, n1))
+            await pg.evaluate("(()=>{const A=__chalkboard,n=A.S.items.find(i=>i.id==='rzrzrzrz0001');A.items.openCtx?0:0})()")
+            await pg.mouse.click(*(await hbox("se"))[:1], (await hbox("se"))[1] - 60, button="right"); await pg.wait_for_timeout(250)
+            segs = pg.locator("#ctx .seg button", has_text="Küçük")
+            await segs.last.click(); await pg.wait_for_timeout(250)
+            p1 = await nbox()
+            ok("11.5 menüden hazır boyut seçilince elle verilen boyut sıfırlanıyor", p1[4] == 0 and p1[5] == 0 and p1[0] == 160, p1)
+            await pg.keyboard.press("Escape")
+
             # ===================== 10. Rehber, yardım, hata bildirimi =====================
             for lang, first in (("tr", "Hoş geldin! 👋"), ("en", "Welcome! 👋")):
                 await pg.evaluate(f"(()=>{{const A=__chalkboard;A.S.settings.lang='{lang}';A.S.settings.tour=false;A.applySettings();A.help.startTour()}})()"); await pg.wait_for_timeout(300)

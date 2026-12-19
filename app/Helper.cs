@@ -141,7 +141,7 @@ namespace Chalkboard
         }
         static byte[] Join(byte[] a, byte[] b) { var r = new byte[a.Length + b.Length]; Buffer.BlockCopy(a, 0, r, 0, a.Length); Buffer.BlockCopy(b, 0, r, a.Length, b.Length); return r; }
         static bool HasMagic(byte[] b) { if (b == null || b.Length < 6) return false; for (int i = 0; i < 6; i++) if (b[i] != EncMagic[i]) return false; return true; }
-        static Aes TestAes() { var a = Aes.Create(); a.Key = SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes("chalkboard-test-only")); return a; }
+        static SymmetricAlgorithm TestAes() { var a = new AesManaged(); a.Key = SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes("chalkboard-test-only")); return a; }
         static byte[] Protect(byte[] plain)
         {
             if (Enc == "dpapi") return Join(EncMagic, ProtectedData.Protect(plain, EncEntropy, DataProtectionScope.CurrentUser));

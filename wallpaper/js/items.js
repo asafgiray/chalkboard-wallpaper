@@ -3,7 +3,7 @@
 // (yerleşim hesabı tetiklemez; sürükleme akıcı olur).
 // Her değişiklik geri alınabilir (history.js); sabitlenen öğe yanlışlıkla taşınmaz.
 import {app} from './app.js';
-import {$, h, uid, rand, canvas, shade} from './util.js';
+import {$, h, uid, rand, canvas, shade, clamp} from './util.js';
 import {NOTE_SIZES, STICKER_SIZES, FOLDER_SIZES, NOTE_COLORS, FOLDER_COLORS, LONG_PRESS_MS, DRAG_SLOP_PX,
         LIMITS, FOLDER_PATHS, ICONS} from './config.js';
 import * as gesture from './gesture.js';
@@ -126,7 +126,7 @@ function build(it) {
   if (hiddenIds.has(it.id)) el.classList.add('in-folded');
   if (app.select && app.select.has(it.id)) el.classList.add('selected');
   place(it, el);
-  if (W.FRAME_TYPES.has(it.type)) W.bindFrame(el, it); else bindPress(el, it);
+  if (W.FRAME_TYPES.has(it.type)) W.bindFrame(el, it); else { if (it.type === 'note') bindResize(el, it); bindPress(el, it); }
   els.set(it.id, el);
   return el;
 }
@@ -206,7 +206,11 @@ function renderNote(n0) {
     viewNote(content, n);
   }
   const hl = n.color === NOTE_COLORS[0] || n.color === NOTE_COLORS[4];          // sarı/turuncu kâğıtta vurgu pembe olur
-  const body = h('div', {class: 'body' + (hl ? ' hl-alt' : ''), vars: {'--c': n.color, '--w': w + 'px'}}, title, content);
+  const vars = {'--c': n.color, '--w': w + 'px'};
+  if (n.nw) vars['--nw'] = n.nw + 'px';
+  if (n.nh) vars['--nh'] = n.nh + 'px';
+  const body = h('div', {class: 'body' + (hl ? ' hl-alt' : ''), vars}, title, content,
+    ...RZ.map(d => h('div', {class: 'rz rz-' + d, 'data-rz': d, 'aria-hidden': 'true'})));
   const el = h('div', {class: 'item note' + (n.title ? ' has-title' : '') + (n.kind === 'list' ? ' is-list' : '') + (n.fs && n.fs !== 'm' ? ' fs-' + n.fs : '')}, body);
   const fields = [[title, 'title']];
   if (n.kind === 'list') content.querySelectorAll('.li-text').forEach((f, i) => fields.push([f, 'row', i]));
@@ -668,6 +672,44 @@ export function welcome() {
   render(n); render(st);
 }
 
+/* ---------------- Not boyutlandırma (dört kenar, dört köşe) ---------------- */
+const RZ = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+export const NOTE_MIN = {w: 120, h: 90}, NOTE_MAX = 1600;
+function bindResize(el, it) {
+  el.addEventListener('pointerdown', e => {
+    const hd = e.target.closest && e.target.closest('.rz'); if (!hd || e.button !== 0) return;
+    if (app.S.tool === 'arrow' || it.locked) return;
+    e.preventDefault(); e.stopPropagation();
+    if (gesture.interceptStale()) return;
+    app.ui.closeCtx();
+    const d = hd.dataset.rz, body = el.querySelector('.body'), s = app.view.s;
+    try { hd.setPointerCapture(e.pointerId); } catch (_) {}
+    const sx = e.clientX, sy = e.clientY, x0 = it.x, y0 = it.y, w0 = body.offsetWidth, h0 = body.offsetHeight, before = hist().snap();
+    it.z = ++app.S.zTop; el.style.zIndex = it.z;
+    el.classList.add('resizing');
+    let changed = false;
+    const move = ev => {
+      const dx = (ev.clientX - sx) / s, dy = (ev.clientY - sy) / s;
+      let w = w0, hh = h0, x = x0, y = y0;
+      if (d.includes('e')) w = clamp(w0 + dx, NOTE_MIN.w, NOTE_MAX);
+      if (d.includes('w')) { w = clamp(w0 - dx, NOTE_MIN.w, NOTE_MAX); x = x0 + (w0 - w); }
+      if (d.includes('s')) hh = clamp(h0 + dy, NOTE_MIN.h, NOTE_MAX);
+      if (d.includes('n')) { hh = clamp(h0 - dy, NOTE_MIN.h, NOTE_MAX); y = y0 + (h0 - hh); }
+      if (d !== 'n' && d !== 's') { it.nw = Math.round(w); body.style.setProperty('--nw', it.nw + 'px'); }
+      if (d !== 'e' && d !== 'w') { it.nh = Math.round(hh); body.style.setProperty('--nh', it.nh + 'px'); }
+      it.x = Math.round(x); it.y = Math.round(y); place(it, el);
+      app.arrows.updateFor(it.id); changed = true;
+    };
+    const up = () => {
+      gesture.clearIf('note-resize'); el.classList.remove('resizing');
+      hd.removeEventListener('pointermove', move); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up);
+      if (changed) { boxes.set(it.id, {w: el.offsetWidth, h: el.offsetHeight}); hist().commit(before); app.touch(); }
+    };
+    gesture.begin('note-resize', up, up);
+    hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+  }, true);
+}
+
 /* ---------------- Basma, sürükleme, uzun basma ---------------- */
 let lockHintT = 0;
 function bindPress(el, it) {
@@ -834,6 +876,7 @@ function openCtx(el, it) {
         it.x = c.x - Wd / 2; it.y = c.y - Wd / 2;
       }
       it.size = v;
+      if (it.type === 'note') { delete it.nw; delete it.nh; }      // hazır boyut seçilince elle verilen boyut sıfırlanır
     })));
     menu.append(U.textButton(it.locked ? ICONS.unpin : ICONS.pin, it.locked ? T('Sabitlemeyi kaldır') : T('Sabitle (taşınmasın)'),
       () => change(it, () => { if (it.locked) delete it.locked; else it.locked = true; }), 'wide'));

@@ -1,5 +1,5 @@
 :root{
-  --ui-bg: rgba(24,25,27,.96);
+  --ui-bg: #18191b;           /* tam opak: menünün arkasındaki notlar okunur şekilde görünmesin */
   --ui-line: rgba(255,255,255,.08);
   --ui-text: #ece9e2;
   --ui-dim: #8f8c85;
@@ -48,9 +48,21 @@ body[data-tool="shape"] .arrow .hit,body[data-tool="note"] .arrow .hit,body[data
 .item.magnet .body{filter:drop-shadow(0 0 6px rgba(255,236,140,.95)) drop-shadow(0 0 2px rgba(255,236,140,.95))}
 
 /* Not */
-.note .body{width:var(--w);min-height:var(--w);background-color:var(--c);
+.note .body{position:relative;width:var(--nw,var(--w));min-height:var(--nh,var(--w));background-color:var(--c);
   background-image:linear-gradient(180deg,rgba(0,0,0,.07) 0,rgba(0,0,0,.07) calc(var(--w)*.15),rgba(255,255,255,.14) calc(var(--w)*.15),rgba(0,0,0,.08) 100%);
   box-shadow:0 12px 20px -8px rgba(0,0,0,.7),0 2px 4px rgba(0,0,0,.3);display:flex;flex-direction:column}
+/* Not boyutlandırma tutamakları: kenarlarda görünmez şerit, köşelerde üzerine gelince küçük işaret */
+.rz{position:absolute;z-index:3;touch-action:none}
+.rz-n,.rz-s{left:12px;right:12px;height:10px}.rz-n{top:-5px;cursor:ns-resize}.rz-s{bottom:-5px;cursor:ns-resize}
+.rz-e,.rz-w{top:12px;bottom:12px;width:10px}.rz-e{right:-5px;cursor:ew-resize}.rz-w{left:-5px;cursor:ew-resize}
+.rz-ne,.rz-nw,.rz-se,.rz-sw{width:16px;height:16px}
+.rz-ne{top:-6px;right:-6px;cursor:nesw-resize}.rz-sw{bottom:-6px;left:-6px;cursor:nesw-resize}
+.rz-nw{top:-6px;left:-6px;cursor:nwse-resize}.rz-se{bottom:-6px;right:-6px;cursor:nwse-resize}
+.rz-se::after{content:'';position:absolute;right:7px;bottom:7px;width:9px;height:9px;opacity:0;transition:opacity .15s;
+  border-right:2px solid rgba(42,39,34,.55);border-bottom:2px solid rgba(42,39,34,.55);border-bottom-right-radius:2px}
+.note:hover .rz-se::after,.note.resizing .rz-se::after{opacity:1}
+.note.resizing .body{transition:none}
+body[data-tool="arrow"] .rz,.note.locked .rz,.note.editing .rz-n{display:none}
 .note.dragging .body{box-shadow:0 26px 34px -12px rgba(0,0,0,.75),0 3px 6px rgba(0,0,0,.3)}
 .note-title,.note-text{font-family:var(--hand-font);color:#2a2722;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;outline:none}
 .note-title{height:calc(var(--w)*.15);line-height:calc(var(--w)*.15);padding:0 calc(var(--w)*.07);font-size:calc(var(--w)*.085);font-weight:700;

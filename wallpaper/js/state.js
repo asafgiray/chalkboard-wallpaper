@@ -105,6 +105,9 @@ function cleanItem(it, W, H) {
     if (it.kind === 'list') { n.kind = 'list'; n.list = cleanList(it.list); if (!n.list.length) n.list.push({t: '', d: false}); }
     else if (it.rich) { const r = cleanRich(it.rich, LIMITS.textLen); if (r && !isPlain(r)) n.rich = r; }
     if (it.fs === 's' || it.fs === 'l') n.fs = it.fs;
+    // elle boyutlandırılmış not (kenarlardan/köşelerden)
+    if (Number.isFinite(it.nw)) n.nw = num(it.nw, 210, 120, 1600) | 0;
+    if (Number.isFinite(it.nh)) n.nh = num(it.nh, 210, 90, 1600) | 0;
     return n;
   }
   const hex16 = v => (typeof v === 'string' && /^[a-f0-9]{16}$/.test(v) ? v : '');

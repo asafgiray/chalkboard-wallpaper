@@ -128,10 +128,15 @@ for _ in range(60):
     if alive(): break
     time.sleep(0.25)
 ping = alive()
+rc0, out0, _, _, _ = run("s8", ["--check-helper"])
 rc, out, _, _, _ = run("s8", ["--quit"])
 try: h.wait(8)
 except Exception: h.kill()
 ok("S8.1 yardımcı .exe olarak açılıyor (impl=exe), --quit ile kapanıyor", ping and ping.get("impl") == "exe" and ping.get("version") == 6 and rc == 0 and h.poll() is not None and not alive(), (ping, rc))
+
+rc1, out1, _, _, _ = run("s8", ["--check-helper"])
+ok("S8.2 kurulum sonunda yardımcının çalıştığı denetleniyor; çalışmıyorsa nereye bakılacağı söyleniyor",
+   rc0 == 0 and "Yardımcı program çalışıyor" in out0 and rc1 == 1 and "helper.log" in out1, (rc0, rc1, out1))
 
 # ---------- S9. Dosya denetimleri ----------
 nsi = (ROOT / "installer" / "ChalkboardSetup.nsi").read_text(encoding="utf-8")

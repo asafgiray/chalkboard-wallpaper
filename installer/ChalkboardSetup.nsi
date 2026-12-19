@@ -248,12 +248,19 @@ Section "Chalkboard Wallpaper" SecMain
   ${EndIf}
   nsExec::ExecToLog '"$INSTDIR\ChalkboardHelper.exe" --configure --utf16 --wallpaper "$INSTDIR\wallpaper"$1'
   Pop $Result
+  nsExec::ExecToLog '"$INSTDIR\ChalkboardHelper.exe" --check-helper --utf16'
+  Pop $0
+  ${If} $0 != 0
+    StrCpy $Result 12
+  ${EndIf}
   ${If} $Result == 0
     StrCpy $FinishText "$(FinishOk)"
   ${ElseIf} $Result == 10
     StrCpy $FinishText "$(FinishStore)"
   ${ElseIf} $Result == 11
     StrCpy $FinishText "$(FinishCheck)"
+  ${ElseIf} $Result == 12
+    StrCpy $FinishText "$(FinishNoHelper)"
   ${Else}
     StrCpy $FinishText "$(FinishProblem)"
   ${EndIf}

@@ -6,6 +6,12 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
 ## 4.2.0 — 2026-12-18
 
 ### Added / Eklendi
+- **Resize notes from any edge or corner:** drag a note's left, right, top or bottom edge or a corner; the text
+  size stays the same. Picking Small/Medium/Large in the note menu goes back to a square note.
+  **Notlar her kenardan ve köşeden boyutlandırılıyor;** yazı boyutu değişmez.
+- The menu is now fully opaque, so notes behind it no longer show through. / Menü artık tam opak.
+- Setup checks that the helper app really runs and says what to do if antivirus software blocked it;
+  the helper writes `helper-crash.log` if it ever fails to start.
 - **Real installer:** `ChalkboardWallpaper-Setup.exe`, a Turkish/English setup wizard (Next → options → Install)
   instead of the zip with a command window. Installs per user without admin rights, can install Lively for you,
   and appears in Windows Settings → Apps with a proper uninstaller (asks whether to keep your boards).

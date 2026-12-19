@@ -82,7 +82,7 @@ export async function render() {
 function drawNote(x, body, n, w, h) {
   x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 18; x.shadowOffsetY = 9;
   x.fillStyle = n.color; x.fillRect(-w / 2, -h / 2, w, h); x.restore();
-  const band = w * 0.15;
+  const tEl = body.querySelector('.note-title'), band = (tEl && tEl.offsetHeight) || w * 0.15;      // elle boyutlanan notta başlık şeridi yazı boyutuna bağlı
   x.fillStyle = 'rgba(0,0,0,.07)'; x.fillRect(-w / 2, -h / 2, w, band);
   const g = x.createLinearGradient(0, -h / 2, 0, h / 2);
   g.addColorStop(0, 'rgba(255,255,255,.14)'); g.addColorStop(1, 'rgba(0,0,0,.08)');

@@ -20,9 +20,27 @@ namespace Chalkboard
         [STAThread]
         static int Main(string[] args)
         {
-            Helper.InitLang();
-            if (args.Length > 0) return Setup.Main2(args);
-            return Helper.RunServer();
+            // Beklenmeyen bir hata olursa iz bıraksın: %LOCALAPPDATA%\ChalkboardWallpaper\helper-crash.log
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Crash(e.ExceptionObject as Exception);
+            try
+            {
+                Helper.InitLang();
+                if (args.Length > 0) return Setup.Main2(args);
+                return Helper.RunServer();
+            }
+            catch (Exception e) { Crash(e); return 1; }
+        }
+
+        static void Crash(Exception e)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(Helper.LocalAppData(), "ChalkboardWallpaper");
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "helper-crash.log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + Environment.OSVersion + "  .NET " + Environment.Version + "\r\n" + e + "\r\n\r\n");
+            }
+            catch { }
         }
     }
 }
