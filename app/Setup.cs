@@ -86,6 +86,7 @@ namespace Chalkboard
             catch { }
             var end = DateTime.UtcNow.AddSeconds(6);
             while (DateTime.UtcNow < end && HelperAlive()) Thread.Sleep(200);
+            if (HelperAlive()) KillOldHelpers();     // kapanma isteğine yanıt veremeyen eski sürüm (dosyası kilitli kalıp güncellenemiyordu)
             Thread.Sleep(300);
             return HelperAlive() ? 1 : 0;
         }
@@ -103,6 +104,25 @@ namespace Chalkboard
             Warn("Yardımcı program yanıt vermiyor. Virüs koruması engellemiş olabilir; ayrıntılar: " + (File.Exists(crash) ? crash : log),
                  "The helper app is not responding. Antivirus software may have blocked it; details: " + (File.Exists(crash) ? crash : log));
             return 1;
+        }
+
+        // Yalnız bizim kurulum klasörümüzdeki ChalkboardHelper.exe süreçleri, bu süreç hariç
+        static void KillOldHelpers()
+        {
+            int me = Process.GetCurrentProcess().Id;
+            string dir = Path.Combine(Lad, "ChalkboardWallpaper");
+            foreach (var p in Process.GetProcessesByName("ChalkboardHelper"))
+            {
+                try
+                {
+                    if (p.Id == me) continue;
+                    string path = null; try { path = p.MainModule.FileName; } catch { }
+                    if (path != null && !path.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) continue;
+                    p.Kill(); p.WaitForExit(3000);
+                }
+                catch { }
+                finally { p.Dispose(); }
+            }
         }
 
         // ---------- Lively ----------
