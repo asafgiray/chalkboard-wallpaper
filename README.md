@@ -142,6 +142,7 @@ It only listens on `127.0.0.1` (your own PC), never connects to the internet, do
 | Letters appear twice in notes | It fixes itself after a few letters. If not: Settings → Advanced → *Double-letter fix: On*. |
 | I can't type in notes | Lively's keyboard input is off. Run **`ChalkboardWallpaper-Setup.exe`** again, or in Lively choose **Settings → Wallpaper → Input → Keyboard**. |
 | My boards were gone after a restart | Run **`ChalkboardWallpaper-Setup.exe`** again (it installs the helper), or turn on Lively's *Disk cache*. |
+| The board doesn't appear after restarting the PC (boards are still there) | Lively itself didn't start. In Lively open **Settings → General** and turn on **Start with Windows**. |
 | Two screens show two different boards | In Lively, apply the wallpaper with **Span across screens**. |
 | Folders don't open / "pairing error" | Run **`ChalkboardWallpaper-Setup.exe`** again. This is needed after re-adding the wallpaper to Lively by hand. |
 | The lock screen doesn't change | Set the lock screen to **Picture** (Windows Settings → Personalization → Lock screen), then check `%LOCALAPPDATA%\ChalkboardWallpaper\helper.log`. |
@@ -281,6 +282,7 @@ Yalnız `127.0.0.1`'i (kendi bilgisayarın) dinler, internete bağlanmaz, klavye
 | Notlarda harfler iki kez çıkıyor | Birkaç harf içinde kendiliğinden düzelir. Düzelmezse Ayarlar → Gelişmiş → *Çift harf düzeltmesi: Açık*. |
 | Notlara yazamıyorum | Lively'de klavye girişi kapalı. **`ChalkboardWallpaper-Setup.exe`** dosyasını yeniden çalıştır ya da Lively'de **Ayarlar → Duvar kâğıdı → Giriş → Klavye** seç. |
 | Yeniden başlatınca tahtalarım gitti | **`ChalkboardWallpaper-Setup.exe`** dosyasını yeniden çalıştır (yardımcıyı kurar) ya da Lively'de *Disk önbelleği*ni aç. |
+| Bilgisayarı yeniden açınca tahta gelmiyor (tahtalar duruyor) | Lively kendisi açılmadı. Lively'de **Ayarlar → Genel** bölümünde **Windows ile başlat**'ı aç. |
 | İki ekranda iki ayrı tahta var | Duvar kâğıdını Lively'de **Ekranlara yay (Span)** ile uygula. |
 | Klasör açılmıyor / "eşleşme hatası" | **`ChalkboardWallpaper-Setup.exe`** dosyasını yeniden çalıştır. Duvar kâğıdını Lively'ye elle yeniden ekledikten sonra bu gerekir. |
 | Kilit ekranı değişmiyor | Kilit ekranını **Resim** yap (Windows Ayarlar → Kişiselleştirme → Kilit ekranı), sonra `%LOCALAPPDATA%\ChalkboardWallpaper\helper.log` dosyasına bak. |

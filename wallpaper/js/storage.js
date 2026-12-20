@@ -455,7 +455,7 @@ export const boards = {
       }
       wantBoard = null;
       await saveLocal.flush();                 // etkin tahta hemen kaydedilsin (yeniden açılışta doğru tahta gelsin)
-      sendSnapshot();
+      sendSnapshot(); sendSnapshot.flush();    // kilit ekranı da hemen yeni tahtayı göstersin (3 sn beklemeden)
       app.ui && app.ui.refresh();
       return {ok: true};
     });

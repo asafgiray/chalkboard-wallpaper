@@ -3,7 +3,7 @@
 // items.js öğeleri yerleştirir, taşır ve kaydeder; burada yalnız bu türlerin görünümü ve kendilerine
 // özgü davranışları vardır.
 import {app} from './app.js';
-import {h, canvas, mulberry32, clamp} from './util.js';
+import {h, canvas, mulberry32, clamp, dragScroll} from './util.js';
 import {ICONS, PALETTES, DRAG_SLOP_PX, LONG_PRESS_MS, HELPER} from './config.js';
 import * as gesture from './gesture.js';
 import {T, getLang} from './i18n.js';
@@ -100,7 +100,9 @@ const seedOf = id => [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0))
 /* ---------------- Çerçeve (grup) ve masaüstü alanı ---------------- */
 export function deskSize(it) {
   const c = cell(it), cols = Math.max(1, Math.floor((it.w - 24) / c.w)), n = Math.max(1, desk.items.length);
-  return {cols, h: it.folded ? HEAD + 8 : HEAD + 8 + Math.ceil(n / cols) * c.h + 12};
+  const auto = HEAD + 8 + Math.ceil(n / cols) * c.h + 12;
+  // dh: elle verilen yükseklik; içerik sığmazsa alan kendi içinde kayar
+  return {cols, h: it.folded ? HEAD + 8 : (it.dh ? Math.max(HEAD + 8 + c.h + 12, it.dh) : auto), auto};
 }
 export function frameRect(it) {
   if (it.type === 'desk') return {x: it.x, y: it.y, w: it.w, h: deskSize(it).h};
@@ -134,7 +136,8 @@ function renderFrame(it) {
   const img = h('img', {class: 'g-frame', alt: '', draggable: 'false'});
   const body = h('div', {class: 'body', style: {width: r.w + 'px', height: r.h + 'px'}}, img, head);
   if (it.type === 'desk' && !it.folded) body.append(deskGrid(it));
-  if (!it.folded) body.append(h('div', {class: 'g-grip', title: T('Boyutlandır')}));
+  if (!it.folded) body.append(h('div', {class: 'g-grip', title: T('Boyutlandır')}),
+    ...['n', 's', 'e', 'w', 'ne', 'nw', 'sw'].map(d => h('div', {class: 'rz rz-' + d, 'data-rz': d, 'aria-hidden': 'true'})));
   const el = h('div', {class: 'item frame ' + it.type + (it.folded ? ' folded' : '')}, body);
   // Başlık genişliği ölçülünce çerçeve çizilir (başlığın arkasında çizgi boşluğu kalır)
   requestAnimationFrame(() => paintFrame(el, it));
@@ -180,8 +183,13 @@ export function bindFrame(el, it) {
         moved = true; before = app.history.snap();
         if (long) { app.ui.closeCtx(); long = false; }
         members = membersOf(it); start = members.map(m => [m, m.x, m.y]);
-        el.classList.add('dragging');
+        el.classList.add('dragging'); document.body.classList.add('moving');
       }
+      if (!raf) raf = requestAnimationFrame(apply);     // kare başına bir kez taşı (kasma olmasın)
+    };
+    let raf = 0;
+    const apply = () => {
+      raf = 0; if (done && !moved) return;
       it.x = ox + dx; it.y = oy + dy; app.items.place(it);
       for (const [m, x, y] of start) { m.x = x + dx; m.y = y + dy; app.items.place(m); app.arrows.updateFor(m.id); }
       if (lifted && lifted.move) lifted.move(dx, dy);
@@ -189,6 +197,7 @@ export function bindFrame(el, it) {
     };
     const up = ev => {
       if (done) return; done = true; cleanup();
+      if (raf) { cancelAnimationFrame(raf); apply(); }
       if (moved) {
         app.history.beginGroup();
         if (lifted && !lifted.empty) lifted.finish(dx, dy);
@@ -201,42 +210,54 @@ export function bindFrame(el, it) {
     };
     const cancel = () => {
       if (done) return; done = true; cleanup();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
       if (!moved) return;
       if (lifted && !lifted.empty) lifted.cancel();
       it.x = ox; it.y = oy; app.items.place(it);
       for (const [m, x, y] of start) { m.x = x; m.y = y; app.items.place(m); app.arrows.updateFor(m.id); }
     };
     const cleanup = () => {
-      gesture.clearIf('frame'); clearTimeout(timer); el.classList.remove('dragging');
-      head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up);
+      gesture.clearIf('frame'); clearTimeout(timer); el.classList.remove('dragging'); document.body.classList.remove('moving');
+      window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
     };
     gesture.begin('frame', () => up({type: 'guard'}), cancel);
-    head.addEventListener('pointermove', move); head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
+    window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
   });
   if (fold) fold.addEventListener('click', e => e.preventDefault());
-  if (grip) grip.addEventListener('pointerdown', e => {
+  const startResize = (e, d, handle) => {
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     if (gesture.interceptStale()) return;
-    try { grip.setPointerCapture(e.pointerId); } catch (_) {}
-    const sx = e.clientX, sy = e.clientY, s = app.view.s, w0 = it.w, h0 = it.h || 0, before = app.history.snap();
-    const body = el.querySelector('.body');
+    app.ui.closeCtx();
+    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+    const body = el.querySelector('.body'), s = app.view.s, sx = e.clientX, sy = e.clientY;
+    const r0 = frameRect(it), x0 = it.x, y0 = it.y, before = app.history.snap();
+    const minW = it.type === 'desk' ? cell(it).w + 24 : 180, minH = it.type === 'desk' ? HEAD + 8 + cell(it).h + 12 : 120;
     el.classList.add('resizing');
     const move = ev => {
-      it.w = Math.round(clamp(w0 + (ev.clientX - sx) / s, it.type === 'desk' ? cell(it).w + 24 : 180, 6000));
-      if (it.type === 'group') it.h = Math.round(clamp(h0 + (ev.clientY - sy) / s, 120, 6000));
+      const dx = (ev.clientX - sx) / s, dy = (ev.clientY - sy) / s;
+      let w = r0.w, hh = r0.h, x = x0, y = y0;
+      if (d.includes('e')) w = clamp(r0.w + dx, minW, 6000);
+      if (d.includes('w')) { w = clamp(r0.w - dx, minW, 6000); x = x0 + r0.w - w; }
+      if (d.includes('s')) hh = clamp(r0.h + dy, minH, 6000);
+      if (d.includes('n')) { hh = clamp(r0.h - dy, minH, 6000); y = y0 + r0.h - hh; }
+      it.w = Math.round(w); it.x = Math.round(x); it.y = Math.round(y);
+      if (d.includes('n') || d.includes('s')) { if (it.type === 'desk') it.dh = Math.round(hh); else it.h = Math.round(hh); }
+      app.items.place(it);
       const r = frameRect(it);
       body.style.width = r.w + 'px'; body.style.height = r.h + 'px';
-      if (it.type === 'desk') { const g = body.querySelector('.d-grid'); if (g) g.style.gridTemplateColumns = `repeat(${deskSize(it).cols}, ${cell(it).w}px)`; }
+      if (it.type === 'desk') { const g = body.querySelector('.d-grid'); if (g) { g.style.gridTemplateColumns = `repeat(${deskSize(it).cols}, ${cell(it).w}px)`; g.style.maxHeight = (r.h - HEAD - 20) + 'px'; } }
     };
     const up = () => {
       gesture.clearIf('resize'); el.classList.remove('resizing');
-      grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
       app.items.rerender(it); app.history.commit(before); app.touch();
     };
     gesture.begin('resize', up, up);
-    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
-  });
+    window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
+  };
+  if (grip) grip.addEventListener('pointerdown', e => startResize(e, it.type === 'desk' ? 'se' : 'se', grip));
+  for (const hd of el.querySelectorAll('.rz')) hd.addEventListener('pointerdown', e => startResize(e, hd.dataset.rz, hd));
 }
 export function toggleFold(it) {
   const before = app.history.snap();
@@ -310,8 +331,10 @@ function sorted(it) {
 }
 function deskGrid(it) {
   const {cols} = deskSize(it), c = cell(it), fst = it.dfs || 'chalk';
-  const grid = h('div', {class: 'd-grid', style: {gridTemplateColumns: `repeat(${cols}, ${c.w}px)`},
+  const sz = deskSize(it);
+  const grid = h('div', {class: 'd-grid', style: {gridTemplateColumns: `repeat(${cols}, ${c.w}px)`, maxHeight: (sz.h - HEAD - 20) + 'px'},
     vars: {'--cw': c.w + 'px', '--ch': c.h + 'px', '--ic': c.i + 'px'}});
+  dragScroll(grid);                                  // fareyle tutup kaydırma (tekerlek de çalışır)
   if (desk.state === 'nohelper') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstündeki dosyaları burada görmek için yardımcı programın yeni sürümü gerekli: ChalkboardWallpaper-Setup.exe')})); return grid; }
   if (desk.state === 'error') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstü okunamadı. Birazdan yeniden denenecek.')})); return grid; }
   if (!desk.items.length) { grid.append(h('div', {class: 'd-empty', text: desk.state === 'ok' ? T('Masaüstün boş.') : T('Masaüstü yükleniyor…')})); return grid; }

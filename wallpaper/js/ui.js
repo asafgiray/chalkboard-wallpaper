@@ -1,6 +1,6 @@
 // Menü, alt paneller, tahtalar, ayarlar, emoji seçici, uzun basma menüsü, bildirimler.
 import {app} from './app.js';
-import {$, $$, h, clamp} from './util.js';
+import {$, $$, h, clamp, dragScroll} from './util.js';
 import {ICONS, TOOL_NAMES, DRAW_TOOLS, PALETTES, NOTE_COLORS, PEN_SIZES, CHALK_SIZES, ERASER_SIZES, ARROW_WIDTHS, MARKER_SIZES,
         SHAPE_PEN_SIZES, SHAPE_CHALK_SIZES, IDLE_OPTIONS, EMOJI_DEFAULT, EMOJI_CATEGORIES, THEMES, HELPER_MIN_VERSION, LIMITS, MENU_TOOLS} from './config.js';
 import * as gesture from './gesture.js';
@@ -262,6 +262,8 @@ export function refresh() {
 
 function buildSub() {
   const S = app.S, st = S.settings, t = S.tool;
+  // Aynı araç yeniden çizilince kaydırılmış listeler (emoji, arama...) yerinde kalsın
+  const keep = sub.dataset.tool === t ? [...sub.querySelectorAll('*')].filter(n => n.scrollTop > 0).map(n => [n.className, n.scrollTop]) : [];
   sub.innerHTML = '';
   sub.className = 'sub';
   sub.hidden = !t;
@@ -317,6 +319,7 @@ function buildSub() {
   else if (t === 'help') app.help.build(sub);
   else if (t === 'boards') buildBoards();
   else if (t === 'settings') buildSettings();
+  for (const [cls, top] of keep) { const n = cls && sub.querySelector('.' + String(cls).trim().split(/\s+/).join('.')); if (n) n.scrollTop = top; }
 }
 
 /* ---------------- Ekle: resim, saat, takvim, çerçeve, masaüstü, kısayol, klasör ---------------- */
@@ -683,47 +686,6 @@ async function onGifFile() {
   await app.store.putGif(f);
   await app.bg.setGif('idb');
   refresh();
-}
-
-/* ---------------- Sürükleyerek kaydırma ----------------
-   Lively fare tekerleğini ve orta tuşu duvar kâğıdına her zaman iletmiyor. Bu yüzden kaydırılabilen
-   her liste (emoji, arama, yardım...) fareyle tutup sürüklenerek de kaydırılabilir. */
-function scrollParent(el, root) {
-  for (let n = el; n && n !== root.parentNode; n = n.parentElement) {
-    if (n.scrollHeight > n.clientHeight + 2) {
-      const o = getComputedStyle(n).overflowY;
-      if (o === 'auto' || o === 'scroll') return n;
-    }
-  }
-  return null;
-}
-function dragScroll(root) {
-  root.addEventListener('pointerdown', e => {
-    if (e.button !== 0 && e.button !== 1) return;
-    if (e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
-    const sc = scrollParent(e.target, root); if (!sc) return;
-    if (e.button === 1) e.preventDefault();
-    const sy = e.clientY, top0 = sc.scrollTop, id = e.pointerId;
-    let moved = false;
-    const mv = ev => {
-      if (ev.pointerId !== id) return;
-      const dy = ev.clientY - sy;
-      if (!moved && Math.abs(dy) < 6) return;
-      if (!moved) { moved = true; try { sc.setPointerCapture(id); } catch (_) {} sc.classList.add('drag-scrolling'); }
-      sc.scrollTop = top0 - dy;
-    };
-    const up = ev => {
-      if (ev.pointerId !== id) return;
-      window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
-      sc.classList.remove('drag-scrolling');
-      if (moved) {                                    // kaydırma bir tıklama sayılmasın (emoji eklenmesin)
-        const kill = c => { c.stopPropagation(); c.preventDefault(); window.removeEventListener('click', kill, true); };
-        window.addEventListener('click', kill, true);
-        setTimeout(() => window.removeEventListener('click', kill, true), 0);
-      }
-    };
-    window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
-  }, true);
 }
 
 /* ---------------- Uzun basma menüsü ---------------- */

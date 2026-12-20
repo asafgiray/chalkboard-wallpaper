@@ -501,6 +501,84 @@ async def main():
                and await S(p2, "S.settings.focus") is False and await p2.evaluate("getComputedStyle(document.getElementById('ink')).visibility") == "visible", vis)
             await c2.close()
 
+            # ===================== 13. İkinci geri bildirim: masaüstü alanı, kilit ekranı, küçük hatalar =====================
+            for i in range(24): (DESK / f"belge {i:02d}.txt").write_text("x")
+            await pg.evaluate("__chalkboard.store.boards.create()"); await pg.wait_for_timeout(500)
+            await pg.keyboard.press("Escape")
+            await add(pg, "add-desk"); await pg.wait_for_timeout(5500)
+            await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
+            DK = "S.items.find(i=>i.type==='desk')"
+            d0 = await S(pg, f"[{DK}.x,{DK}.y,{DK}.w]")
+            def hcenter(sel): return f"(()=>{{const e=document.querySelector('{sel}').getBoundingClientRect();return [e.x+e.width/2,e.y+e.height/2]}})()"
+            r = await pg.evaluate(hcenter(".item.desk .rz-n"))
+            await drag(pg, [r, (r[0], r[1] + 80), (r[0], r[1] + 220)], steps=5); await pg.wait_for_timeout(300)
+            g = await pg.evaluate("(()=>{const g=document.querySelector('.item.desk .d-grid');return [g.scrollHeight,g.clientHeight,getComputedStyle(g).overflowY]})()")
+            dh = await S(pg, f"[{DK}.dh,{DK}.y]")
+            ok("13.1 masaüstü alanı üst kenarından boyutlandırılıyor; dosyalar sığmazsa alan kendi içinde kayıyor",
+               dh[0] and dh[1] > d0[1] + 150 and g[0] > g[1] + 40 and g[2] == "auto", [d0, dh, g])
+            r = await pg.evaluate(hcenter(".item.desk .rz-w"))
+            await drag(pg, [r, (r[0] - 50, r[1]), (r[0] - 120, r[1])], steps=5); await pg.wait_for_timeout(300)
+            d1 = await S(pg, f"[{DK}.x,{DK}.w]")
+            ok("13.2 masaüstü alanı sol kenarından da boyutlandırılıyor (sağ kenar yerinde kalıyor)",
+               abs(d1[0] - (d0[0] - 120)) <= 2 and abs(d1[0] + d1[1] - (d0[0] + d0[2])) <= 2, [d0, d1])
+            opened0 = log().count("Masaüstünden açıldı")
+            gb = await pg.evaluate("(()=>{const g=document.querySelector('.item.desk .d-grid').getBoundingClientRect();return [g.x+g.width/2,g.y+g.height-40]})()")
+            await drag(pg, [gb, (gb[0], gb[1] - 50), (gb[0], gb[1] - 110)], steps=4); await pg.wait_for_timeout(500)
+            st = await pg.evaluate("document.querySelector('.item.desk .d-grid').scrollTop")
+            ok("13.3 masaüstü alanı fareyle tutup kaydırılıyor; kaydırma dosya açmıyor", st > 60 and log().count("Masaüstünden açıldı") == opened0, [st])
+            # taşırken notun üstünden geçerken Lively'nin ikinci "basış"ı sürüklemeyi bozmamalı
+            await pg.evaluate("""(()=>{const A=__chalkboard,d=A.S.items.find(i=>i.type==='desk');A.S.items.push({id:'overnote0001',type:'note',x:d.x+d.w+60,y:d.y,z:++A.S.zTop,rot:0,size:'m',color:'#fff27a',title:'Üstünden',text:'geç'});A.items.sync()})()""")
+            await pg.wait_for_timeout(200)
+            hd = await pg.evaluate(hcenter(".item.desk .g-title"))
+            nb = await pg.evaluate(hcenter('[data-id="overnote0001"]'))
+            dx0 = await S(pg, f"[{DK}.x,{DK}.y]")
+            m = pg.mouse; await m.move(*hd); await m.down()
+            await m.move(hd[0] + 40, hd[1] + 5, steps=4); await m.move(nb[0] - 20, nb[1], steps=8)
+            await pg.evaluate(f"""(()=>{{const t=document.elementFromPoint({nb[0]},{nb[1]})||document.body;
+              t.dispatchEvent(new PointerEvent('pointerdown',{{bubbles:true,cancelable:true,composed:true,pointerId:1,pointerType:'mouse',button:0,buttons:1,clientX:{nb[0]},clientY:{nb[1]},isPrimary:true}}))}})()""")
+            await m.move(nb[0] + 30, nb[1] + 20, steps=6); await m.up(); await pg.wait_for_timeout(300)
+            dx1 = await S(pg, f"[{DK}.x,{DK}.y]")
+            want = (dx0[0] + (nb[0] + 30 - hd[0]), dx0[1] + (nb[1] + 20 - hd[1]))
+            ok("13.4 masaüstü alanı notun üstünden geçerken gelen ikinci basış taşımayı iptal etmiyor (eski yerine dönmüyor)",
+               abs(dx1[0] - want[0]) <= 3 and abs(dx1[1] - want[1]) <= 3, [dx0, dx1, want])
+            # tahta değişince kilit ekranı resmi hemen gönderilir
+            await pg.evaluate("window.__snaps=[];(()=>{const f=window.fetch;window.fetch=function(u,o){if(String(u).includes('/snapshot'))__snaps.push(performance.now());return f.apply(this,arguments)}})()")
+            first = await pg.evaluate("__chalkboard.store.boards.list()[0].id")
+            t0 = await pg.evaluate(f"(async()=>{{const t=performance.now();await __chalkboard.store.boards.switchTo('{first}');return t}})()")
+            await pg.wait_for_timeout(1200)
+            sn = await pg.evaluate("__snaps")
+            ok("13.5 tahta değişince kilit ekranı resmi beklemeden gönderiliyor (Win+L'de yeni tahta görünür)", bool(sn) and sn[0] - t0 < 1500, [t0, sn])
+            # emoji listesinde seçim yapınca kaydırma yerinde kalıyor
+            await open_tool(pg, "emoji"); await pg.wait_for_timeout(150)
+            if await pg.locator(".emoji-picker .more", has_text="▾").count(): await pg.click(".emoji-picker .more"); await pg.wait_for_timeout(150)
+            await pg.evaluate("document.querySelector('.emoji-picker .scroll').scrollTop=150")
+            vis_em = await pg.evaluate("(()=>{const s=document.querySelector('.emoji-picker .scroll'),r=s.getBoundingClientRect();const b=[...s.querySelectorAll('.em')].find(e=>{const q=e.getBoundingClientRect();return q.top>r.top+5&&q.bottom<r.bottom-5});const q=b.getBoundingClientRect();return [q.x+q.width/2,q.y+q.height/2]})()")
+            await pg.mouse.click(*vis_em); await pg.wait_for_timeout(200)
+            top = await pg.evaluate("document.querySelector('.emoji-picker .scroll').scrollTop")
+            ok("13.6 emoji seçince liste başa dönmüyor", abs(top - 150) <= 2, top)
+            await pg.keyboard.press("Escape")
+            # yeni masaüstü alanı ve çerçeve çizimlerin üstüne oturmuyor
+            await pg.evaluate("__chalkboard.store.boards.create()"); await pg.wait_for_timeout(500)
+            await pg.evaluate("""(()=>{const A=__chalkboard,c=A.ink.ctx(),p=A.world.visibleCenter();c.fillStyle='#fff';c.fillRect(p.x-200,p.y-120,400,240);A.ink.markChanged()})()""")
+            await add(pg, "add-desk"); await pg.wait_for_timeout(800); await pg.keyboard.press("Escape")
+            await add(pg, "add-group"); await pg.wait_for_timeout(500); await pg.keyboard.press("Escape"); await pg.keyboard.press("Escape")
+            over = await pg.evaluate("""(()=>{const A=__chalkboard,c=document.getElementById('ink'),R=c.width/A.S.world.w,x=c.getContext('2d');
+              return A.S.items.filter(i=>i.type==='desk'||i.type==='group').map(i=>{const r=A.widgets.frameRect(i);const d=x.getImageData(r.x*R,r.y*R,r.w*R,r.h*R).data;let s=0;for(let k=3;k<d.length;k+=4)s+=d[k]>8;return s})})()""")
+            ok("13.7 yeni masaüstü alanı ve çerçeve tahtadaki çizimlerin üstüne yerleşmiyor", len(over) == 2 and over == [0, 0], over)
+            # rehber kartı hoş geldin notunun üstüne binmiyor
+            await pg.evaluate("__chalkboard.store.boards.create()"); await pg.wait_for_timeout(500)
+            await pg.evaluate("(()=>{const A=__chalkboard;A.items.welcome();A.help.startTour()})()"); await pg.wait_for_timeout(400)
+            ov = []
+            for step in (1, 8):
+                if step == 8:
+                    for _ in range(7): await pg.click("#coach .co-next"); await pg.wait_for_timeout(120)
+                    await pg.wait_for_timeout(200)
+                ov.append(await pg.evaluate("""(()=>{const a=document.querySelector('#coach').getBoundingClientRect(),n=document.querySelector('.item.note').getBoundingClientRect();
+                  return Math.max(0,Math.min(a.right,n.right)-Math.max(a.left,n.left))*Math.max(0,Math.min(a.bottom,n.bottom)-Math.max(a.top,n.top))})()"""))
+            ok("13.8 rehber kartı (ilk ve son adım) hoş geldin notunun üstünü kapatmıyor", ov == [0, 0], ov)
+            await pg.click("#coach .co-next"); await pg.wait_for_timeout(200)
+            await pg.evaluate(f"__chalkboard.store.boards.switchTo('{first}')"); await pg.wait_for_timeout(500)
+
             # ===================== 10. Rehber, yardım, hata bildirimi =====================
             for lang, first in (("tr", "Hoş geldin! 👋"), ("en", "Welcome! 👋")):
                 await pg.evaluate(f"(()=>{{const A=__chalkboard;A.S.settings.lang='{lang}';A.S.settings.tour=false;A.applySettings();A.help.startTour()}})()"); await pg.wait_for_timeout(300)

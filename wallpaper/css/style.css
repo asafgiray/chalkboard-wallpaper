@@ -455,3 +455,8 @@ body[data-tool="select"] #surface{cursor:crosshair}
 #coach .co-btns .grow{flex:1}
 .drag-scrolling{cursor:grabbing;user-select:none}
 .drag-scrolling *{pointer-events:none}
+/* Çerçeve ve masaüstü alanı: dört kenardan ve köşelerden boyutlandırma; masaüstü alanı içinde kaydırma */
+.item.frame .rz{pointer-events:auto}
+.d-grid{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin}
+/* Bir öğe ya da çerçeve taşınırken diğerleri fareyi yakalamasın (üstlerinden geçerken takılma olmasın) */
+body.moving #items .item:not(.dragging),body.moving #items .item:not(.dragging) *{pointer-events:none!important}

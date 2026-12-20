@@ -118,3 +118,45 @@ export function shade(hex, k = 0.82) {
   const n = parseInt(m[1], 16), c = v => Math.round(Math.min(255, v * k)).toString(16).padStart(2, '0');
   return '#' + c(n >> 16) + c((n >> 8) & 255) + c(n & 255);
 }
+
+/* ---------------- Sürükleyerek kaydırma ----------------
+   Lively fare tekerleğini ve orta tuşu duvar kâğıdına her zaman iletmiyor. Bu yüzden kaydırılabilen
+   her liste (emoji, arama, yardım...) fareyle tutup sürüklenerek de kaydırılabilir. */
+function scrollParent(el, root) {
+  for (let n = el; n && n !== root.parentNode; n = n.parentElement) {
+    if (n.scrollHeight > n.clientHeight + 2) {
+      const o = getComputedStyle(n).overflowY;
+      if (o === 'auto' || o === 'scroll') return n;
+    }
+  }
+  return null;
+}
+export function dragScroll(root) {
+  root.addEventListener('pointerdown', e => {
+    if (e.button !== 0 && e.button !== 1) return;
+    if (e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+    const sc = scrollParent(e.target, root); if (!sc) return;
+    if (e.button === 1) e.preventDefault();
+    const sy = e.clientY, top0 = sc.scrollTop, id = e.pointerId;
+    let moved = false;
+    const mv = ev => {
+      if (ev.pointerId !== id) return;
+      const dy = ev.clientY - sy;
+      if (!moved && Math.abs(dy) < 6) return;
+      if (!moved) { moved = true; try { sc.setPointerCapture(id); } catch (_) {} sc.classList.add('drag-scrolling'); }
+      sc.scrollTop = top0 - dy;
+    };
+    const up = ev => {
+      if (ev.pointerId !== id) return;
+      window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
+      sc.classList.remove('drag-scrolling');
+      if (moved) {                                    // kaydırma bir tıklama sayılmasın (emoji eklenmesin)
+        const kill = c => { c.stopPropagation(); c.preventDefault(); window.removeEventListener('click', kill, true); };
+        window.addEventListener('click', kill, true);
+        setTimeout(() => window.removeEventListener('click', kill, true), 0);
+      }
+    };
+    window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
+  }, true);
+}
+

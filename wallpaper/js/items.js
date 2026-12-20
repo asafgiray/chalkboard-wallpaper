@@ -597,20 +597,38 @@ function addAt(it, p) {
   return it;
 }
 // Ortaya yakın, başka öğelerle çakışmayan bir yer (bulamazsa tam orta)
-function freeSpot(ctr, w, h) {
+// avoidInk: çizimlerin üstüne de oturmasın (masaüstü alanı ve çerçeve gibi büyük öğeler için)
+function inkMap(W, H) {
+  const src = app.ink.source(), k = 16, cw = Math.max(1, Math.ceil(W / k)), ch = Math.max(1, Math.ceil(H / k));
+  const c = canvas(cw, ch), x = c.getContext('2d', {willReadFrequently: true});
+  x.drawImage(src, 0, 0, cw, ch);
+  const d = x.getImageData(0, 0, cw, ch).data; c.width = c.height = 0;
+  return (rx, ry, rw, rh) => {
+    const x0 = Math.max(0, Math.floor(rx / k)), y0 = Math.max(0, Math.floor(ry / k)), x1 = Math.min(cw - 1, Math.floor((rx + rw) / k)), y1 = Math.min(ch - 1, Math.floor((ry + rh) / k));
+    for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) if (d[(yy * cw + xx) * 4 + 3] > 8) return true;
+    return false;
+  };
+}
+function freeSpot(ctr, w, h, avoidInk = false) {
   const W = app.S.world.w, H = app.S.world.h, boxesNow = app.S.items.filter(i => !hiddenIds.has(i.id)).map(box);
+  let hasInk = null;
+  try { if (avoidInk && !app.ink.isEmpty()) hasInk = inkMap(W, H); } catch (_) {}
   const free = (x, y) => x >= 10 && y >= 70 && x + w <= W - 10 && y + h <= H - 10 &&
-    !boxesNow.some(b => x < b.x + b.w + 12 && b.x < x + w + 12 && y < b.y + b.h + 12 && b.y < y + h + 12);
+    !boxesNow.some(b => x < b.x + b.w + 12 && b.x < x + w + 12 && y < b.y + b.h + 12 && b.y < y + h + 12) &&
+    !(hasInk && hasInk(x - 8, y - 8, w + 16, h + 16));
   const x0 = ctr.x - w / 2, y0 = ctr.y - h / 2;
-  if (free(x0, y0)) return {x: x0, y: y0};
-  for (let r = 1; r <= 14; r++) for (let k = 0; k < 8 * r; k++) {
-    const a = k / (8 * r) * Math.PI * 2, x = x0 + Math.cos(a) * r * 70, y = y0 + Math.sin(a) * r * 55;
-    if (free(x, y)) return {x, y};
+  for (let pass = 0; pass < (hasInk ? 2 : 1); pass++) {   // çizimlerden uzak yer yoksa yalnız öğelerden kaçın
+    if (pass) hasInk = null;
+    if (free(x0, y0)) return {x: x0, y: y0};
+    for (let r = 1; r <= 14; r++) for (let k = 0; k < 8 * r; k++) {
+      const a = k / (8 * r) * Math.PI * 2, x = x0 + Math.cos(a) * r * 70, y = y0 + Math.sin(a) * r * 55;
+      if (free(x, y)) return {x, y};
+    }
   }
   return {x: x0, y: y0};
 }
 export function addGroup(rect) {
-  const r = rect || (() => { const c = app.world.visibleCenter(); const p = freeSpot(c, 480, 340); return {x: p.x, y: p.y, w: 480, h: 340}; })();
+  const r = rect || (() => { const c = app.world.visibleCenter(); const p = freeSpot(c, 480, 340, true); return {x: p.x, y: p.y, w: 480, h: 340}; })();
   const g = addAt({type: 'group', x: Math.round(r.x), y: Math.round(r.y), w: Math.round(Math.max(180, r.w)), h: Math.round(Math.max(120, r.h)), z: 0, title: ''});
   if (g) renameTitle(g);
   return g;
@@ -618,7 +636,7 @@ export function addGroup(rect) {
 export function addDesk() {
   const d = app.S.items.find(i => i.type === 'desk');
   if (d) { reveal(d.id); app.ui.toast(T('Bu tahtada zaten bir masaüstü alanı var.')); return d; }
-  const c = app.world.visibleCenter(), w = Math.min(Math.round(app.S.world.w * 0.42), 96 * 6 + 24), p = freeSpot(c, w, 260);
+  const c = app.world.visibleCenter(), w = Math.min(Math.round(app.S.world.w * 0.42), 96 * 6 + 24), p = freeSpot(c, w, 260, true);
   return addAt({type: 'desk', x: Math.round(p.x), y: Math.round(p.y), w, z: 0, title: ''});
 }
 export function addShortcut(r) {
@@ -711,11 +729,11 @@ function bindResize(el, it) {
     };
     const up = () => {
       gesture.clearIf('note-resize'); el.classList.remove('resizing');
-      hd.removeEventListener('pointermove', move); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
       if (changed) { boxes.set(it.id, {w: el.offsetWidth, h: el.offsetHeight}); hist().commit(before); app.touch(); }
     };
     gesture.begin('note-resize', up, up);
-    hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+    window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
   }, true);
 }
 
@@ -753,7 +771,7 @@ function bindPress(el, it) {
         moved = true; before = hist().snap();
         app.arrows.live(it.id);
         if (long) { app.ui.closeCtx(); long = false; }
-        el.classList.remove('holding'); el.classList.add('dragging');
+        el.classList.remove('holding'); el.classList.add('dragging'); document.body.classList.add('moving');
       }
       if (moved) {
         it.x = ox + dx / s; it.y = oy + dy / s;
@@ -765,8 +783,8 @@ function bindPress(el, it) {
       if (done) return; done = true;
       gesture.clearIf('item');
       clearTimeout(timer);
-      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', finish); el.removeEventListener('pointercancel', finish);
-      el.classList.remove('holding', 'dragging');
+      window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', finish, true); window.removeEventListener('pointercancel', finish, true);
+      el.classList.remove('holding', 'dragging'); document.body.classList.remove('moving');
       app.arrows.live(null);
       if (moved) { hist().commit(before); app.touch(); return; }
       if (blocked || long || hadCtx || ev.type !== 'pointerup') { app.touch(false); return; }
@@ -775,14 +793,14 @@ function bindPress(el, it) {
     const cancel = () => {
       if (done) return; done = true;
       clearTimeout(timer);
-      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', finish); el.removeEventListener('pointercancel', finish);
-      el.classList.remove('holding', 'dragging');
+      window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', finish, true); window.removeEventListener('pointercancel', finish, true);
+      el.classList.remove('holding', 'dragging'); document.body.classList.remove('moving');
       app.arrows.live(null);
       it.x = ox; it.y = oy; place(it, el); app.arrows.updateFor(it.id);
       try { el.releasePointerCapture(e.pointerId); } catch (_) {}
     };
     gesture.begin('item', () => finish({type: 'guard'}), cancel);
-    el.addEventListener('pointermove', move); el.addEventListener('pointerup', finish); el.addEventListener('pointercancel', finish);
+    window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', finish, true); window.addEventListener('pointercancel', finish, true);
   });
 }
 

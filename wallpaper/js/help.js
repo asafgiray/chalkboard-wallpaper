@@ -187,7 +187,8 @@ function showStep() {
     const el = targetEl(where), cw = card.offsetWidth, ch = card.offsetHeight;
     if (!el) {
       ring.hidden = true;
-      card.style.transform = `translate(${Math.round((innerWidth - cw) / 2)}px,${Math.round((innerHeight - ch) / 2.4)}px)`;
+      const p = freeSpot(cw, ch);                     // hoş geldin notunun ve diğer öğelerin üstüne binmesin
+      card.style.transform = `translate(${p.x}px,${p.y}px)`;
       return;
     }
     const r = el.getBoundingClientRect();
@@ -199,6 +200,20 @@ function showStep() {
     if (where && where.startsWith('tool:')) { x = clamp(r.left + r.width / 2 - cw / 2, 10, innerWidth - cw - 10); y = r.bottom + 16; }
     card.style.transform = `translate(${Math.round(x)}px,${Math.round(clamp(y, 10, innerHeight - ch - 10))}px)`;
   });
+}
+// Kartı tahtadaki öğelerle en az çakışan yere koy (eşitlikte ekranın ortasına en yakın olan)
+function freeSpot(cw, ch) {
+  const rs = [...document.querySelectorAll('#items .item, #ui:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
+  const cx = (innerWidth - cw) / 2, cy = (innerHeight - ch) / 2.4;
+  let best = null;
+  for (let fy = 0.08; fy <= 0.9; fy += 0.07) for (let fx = 0.05; fx <= 0.95; fx += 0.06) {
+    const x = Math.round(clamp(fx * innerWidth - cw / 2, 10, innerWidth - cw - 10)), y = Math.round(clamp(fy * innerHeight - ch / 2, 10, innerHeight - ch - 10));
+    let ov = 0;
+    for (const r of rs) ov += Math.max(0, Math.min(x + cw + 12, r.right) - Math.max(x - 12, r.left)) * Math.max(0, Math.min(y + ch + 12, r.bottom) - Math.max(y - 12, r.top));
+    const score = ov * 1000 + Math.hypot(x - cx, y - cy);
+    if (!best || score < best.s) best = {x, y, s: score};
+  }
+  return best || {x: Math.round(cx), y: Math.round(cy)};
 }
 function endTour(done) {
   if (!tour) return;

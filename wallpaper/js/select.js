@@ -114,13 +114,13 @@ export function down(p, e) {
     draw();
   };
   const cleanup = () => {
-    target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', up); target.removeEventListener('pointercancel', cancel);
+    window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', cancel, true);
     if (path) { path.remove(); path = null; }
   };
   const up = () => { gesture.clearIf('lasso'); cleanup(); finishLasso(pts); };
   const cancel = () => { cleanup(); };
   gesture.begin('lasso', up, cancel);
-  target.addEventListener('pointermove', move); target.addEventListener('pointerup', up); target.addEventListener('pointercancel', cancel);
+  window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', cancel, true);
   draw();
 }
 function finishLasso(pts) {
@@ -247,10 +247,10 @@ function onBoxDown(e) {
   const cleanup = () => {
     gesture.clearIf('selmove');
     box.classList.remove('dragging');
-    box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', finish); box.removeEventListener('pointercancel', cancel);
+    window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', finish, true); window.removeEventListener('pointercancel', cancel, true);
   };
   gesture.begin('selmove', finish, cancel);
-  box.addEventListener('pointermove', move); box.addEventListener('pointerup', finish); box.addEventListener('pointercancel', cancel);
+  window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', finish, true); window.addEventListener('pointercancel', cancel, true);
 }
 function placeBarAt(dx, dy) {
   if (!sel) return;

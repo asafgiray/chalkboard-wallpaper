@@ -166,7 +166,7 @@ export function beginAt(p, item, e) {
     draw();
   };
   const cleanup = () => {
-    target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', up); target.removeEventListener('pointercancel', cancel);
+    window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', cancel, true);
     app.items.highlight(null);
     if (temp) { temp.g.remove(); temp = null; }
   };
@@ -187,7 +187,7 @@ export function beginAt(p, item, e) {
   };
   const cancel = () => { cleanup(); };
   gesture.begin('arrow', up, cancel);
-  target.addEventListener('pointermove', move); target.addEventListener('pointerup', up); target.addEventListener('pointercancel', cancel);
+  window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', cancel, true);
   draw();
 }
 
@@ -210,12 +210,12 @@ function bindPress(n, a) {
     const t = setTimeout(() => { fired = true; openMenu(n, a, sx, sy); }, LONG_PRESS_MS);
     const up = ev => {
       clearTimeout(t);
-      n.hit.removeEventListener('pointerup', up); n.hit.removeEventListener('pointercancel', up); n.hit.removeEventListener('pointermove', mv);
+      window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true); window.removeEventListener('pointermove', mv, true);
       if (!fired && ev.type === 'pointerup') openMenu(n, a, sx, sy);
     };
     const mv = ev => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > DRAG_SLOP_PX) { clearTimeout(t); fired = true; } };
     try { n.hit.setPointerCapture(e.pointerId); } catch (_) {}
-    n.hit.addEventListener('pointerup', up); n.hit.addEventListener('pointercancel', up); n.hit.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true); window.addEventListener('pointermove', mv, true);
   });
 }
 function openMenu(n, a, x, y) {

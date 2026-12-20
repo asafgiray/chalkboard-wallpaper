@@ -26,6 +26,16 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
     and they leave from the note's edge.
   - Frames hold things (notes, folders, shortcuts, pictures...), not emoji or drawings, and move smoothly.
   - Focus mode hides drawings and emoji too, and turns itself off when you start drawing or adding something.
+  - Second round / İkinci tur:
+    - The desktop area resizes from every edge and corner and scrolls inside when it holds more files than fit
+      (wheel or drag; a scroll never opens a file). / Masaüstü alanı her kenardan boyutlanır, içinde kayar.
+    - Dragging the desktop area, a frame or a note over other notes and emoji no longer stutters or jumps back:
+      a second "press" that Lively sends while the button is held is ignored, moves are followed on the whole
+      page and applied once per frame. / Taşırken takılma ve eski yere dönme düzeltildi.
+    - The lock screen shows the new board right after you switch boards (it waited a few seconds before).
+    - The emoji list keeps its scroll position after picking; the first-run tour no longer covers the welcome
+      note; a new desktop area or frame is placed away from drawings.
+    - The installer's last page explains how to make Lively start with Windows.
 - **Resize notes from any edge or corner:** drag a note's left, right, top or bottom edge or a corner; the text
   size stays the same. Picking Small/Medium/Large in the note menu goes back to a square note.
   **Notlar her kenardan ve köşeden boyutlandırılıyor;** yazı boyutu değişmez.

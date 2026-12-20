@@ -121,6 +121,7 @@ function cleanItem(it, W, H) {
       if (it.isz === 's' || it.isz === 'l') g.isz = it.isz;
       if (['paper', 'kraft', 'windows'].includes(it.dfs)) g.dfs = it.dfs;
       if (it.sort === 'name' || it.sort === 'date') g.sort = it.sort;
+      if (Number.isFinite(it.dh)) g.dh = num(it.dh, 300, 80, 20000) | 0;
     }
     if (it.folded === true) {
       g.folded = true;
