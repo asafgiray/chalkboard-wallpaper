@@ -770,7 +770,8 @@ async def main():
                    r3 == [400, 400, 400] and st4 == 200 and "\\" not in exp and "/" not in exp and ":" not in exp and (docs_dir("h5") / exp).exists(), (r3, exp))
                 big = hreq("/index", b"{" + b" " * (1024 * 1024 + 10) + b"}", origin=O)[0]
                 notpng = hreq("/board/abcdef1234567890/ink", b"GIF89a" + b"0" * 64, origin=O)[0]
-                ok("23.3 boyut ve tür sınırları (dizin > 1 MB, PNG olmayan mürekkep reddediliyor)", big == 413 and notpng == 400, (big, notpng))
+                # 413 ya da bağlantının hemen kesilmesi (gövde okunmadan kapatılır; istemci yanıtı göremeyebilir)
+                ok("23.3 boyut ve tür sınırları (dizin > 1 MB, PNG olmayan mürekkep reddediliyor)", big in (0, 413) and notpng == 400 and hreq("/ping")[0] == 200, (big, notpng))
                 stop_helper()
                 evil_ix = {"v": 4, "updated": 9e12, "active": "nope", "boards": [{"id": f"b{i:015d}", "name": "<img src=x onerror=alert(1)>" * 3} for i in range(14)] + [{"id": "../../x"}],
                            "settings": {"lang": "<script>", "idle": 99999, "pen": {"color": "url(http://evil.example)"}, "focus": "yes"}}
