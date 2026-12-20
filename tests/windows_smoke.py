@@ -94,9 +94,13 @@ makensis = shutil.which("makensis") or next((str(p) for p in [pathlib.Path(os.en
                                                                 pathlib.Path(os.environ.get("ProgramFiles", "")) / "NSIS" / "makensis.exe"] if p.exists()), None)
 if not makensis:
     ok("W7 makensis bulundu (NSIS)", False, "NSIS yok"); print(f"\nSONUÇ: {sum(results)}/{len(results)} geçti"); sys.exit(1)
+# Kullanıcıların indirdiği dosya (depodaki dist/, Linux'ta derlenmiş) kurulur: Windows'ta yeniden derlenen değil.
+# (4.2 denemesinde Linux'ta derlenen yardımcı Windows'ta her isteği "Metot bulunamadı" ile düşürmüştü.)
+shipped = pathlib.Path(tempfile.mkdtemp()) / "ChalkboardWallpaper-Setup.exe"
+shutil.copy(ROOT / "dist" / "ChalkboardWallpaper-Setup.exe", shipped)
 p = subprocess.run([makensis, "/V2", str(ROOT / "installer" / "ChalkboardSetup.nsi")], capture_output=True, text=True)
-setup = ROOT / "dist" / "ChalkboardWallpaper-Setup.exe"
-ok("W7 kurulum programı derleniyor", p.returncode == 0 and setup.exists(), p.stdout[-800:] + p.stderr[-800:])
+ok("W7 kurulum programı Windows'ta da derleniyor", p.returncode == 0 and (ROOT / "dist" / "ChalkboardWallpaper-Setup.exe").exists(), p.stdout[-800:] + p.stderr[-800:])
+setup = shipped
 
 lad = pathlib.Path(os.environ["LOCALAPPDATA"])
 lively = lad / "Programs" / "Lively Wallpaper" / "Lively.exe"           # sahte Lively: komutları alıp hemen çıkan bir program
@@ -116,7 +120,11 @@ ok("W9 Windows açılışına (HKCU Run) ve Uygulamalar listesine eklendi; yöne
    (reg(winreg.HKEY_CURRENT_USER, RUN, "Chalkboard Wallpaper Helper") or "").endswith('ChalkboardHelper.exe"') and reg(winreg.HKEY_CURRENT_USER, UN, "DisplayName") == "Chalkboard Wallpaper")
 ok("W10 Lively ayarlandı (klavye girişi, disk önbelleği) ve duvar kâğıdı kütüphanesine kondu", st.get("InputForward") == 2 and st.get("CefDiskCache") is True
    and (lib / "LivelyInfo.json").exists() and (sdir / "Settings.json.chalkboard-backup").exists(), st)
-ok("W11 yardımcının dili Windows diliyle aynı, şifreleme DPAPI", json.loads(req("/ping")[1]).get("enc") == "dpapi")
+ok("W11 dağıtılan yardımcı yanıt veriyor, şifreleme DPAPI", json.loads(req("/ping")[1]).get("enc") == "dpapi")
+log = (lad / "ChalkboardWallpaper" / "helper.log").read_text(encoding="utf-8", errors="replace")
+st, body = req("/pair", b"", origin="https://x.localhost")
+st2 = req("/index", origin="https://x.localhost", token=json.loads(body).get("token", "") if st == 200 else "")[0] if st == 200 else 0
+ok("W11b dağıtılan yardımcıda istek hatası yok (eşleşme ve okuma çalışıyor)", "İstek hatası" not in log and "bulunamad" not in log and st == 200 and st2 in (200, 404), (st, st2, log[-400:]))
 
 data = lad / "ChalkboardWallpaper" / "data"
 p = subprocess.run([str(app / "Uninstall.exe"), "/S", f"_?={app}"], timeout=120)

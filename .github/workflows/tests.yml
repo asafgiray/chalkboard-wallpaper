@@ -32,7 +32,7 @@ jobs:
       - name: Tools (Mono, NSIS)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q mono-mcs mono-runtime libmono-system-security4.0-cil libmono-system-windows-forms4.0-cil nsis
+          sudo apt-get install -y -q mono-mcs mono-devel mono-runtime libmono-system-security4.0-cil libmono-system-windows-forms4.0-cil nsis
           google-chrome --version
           mono --version | head -1
           python tools/build_app.py

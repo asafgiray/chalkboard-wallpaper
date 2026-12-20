@@ -7,6 +7,11 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
 
 ### Added / Eklendi
 - **Fixes from testing on a real PC / Gerçek bilgisayardaki denemeden düzeltmeler:**
+  - **The helper answered no request on real Windows** ("Method not found: String.Split(Char, StringSplitOptions)"):
+    it was compiled on Linux against Mono's libraries. It is now compiled against the .NET Framework 4.8 reference
+    assemblies, and the Windows CI job installs the very Setup.exe users download. This one bug caused the empty
+    desktop area, the unchanged lock screen and boards not being saved. / Yardımcının Windows'ta hiçbir isteğe
+    yanıt verememesi düzeltildi.
   - Switching boards could empty the previous board when neither the helper nor the browser storage worked;
     boards are now kept in memory while switching, stored without Blobs (Lively's storage rejected them), and you
     are warned if nothing can be saved. / Tahta değişince eskisinin boşalması düzeltildi.
