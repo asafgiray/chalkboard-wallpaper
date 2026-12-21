@@ -185,7 +185,7 @@ export function bindFrame(el, it) {
         moved = true; before = app.history.snap();
         if (long) { app.ui.closeCtx(); long = false; }
         members = membersOf(it); start = members.map(m => [m, m.x, m.y]);
-        el.classList.add('dragging'); document.body.classList.add('moving');
+        el.classList.add('dragging');
       }
       if (!raf) raf = requestAnimationFrame(apply);     // kare başına bir kez taşı (kasma olmasın)
     };
@@ -220,7 +220,7 @@ export function bindFrame(el, it) {
       for (const [m, x, y] of start) { m.x = x; m.y = y; app.items.place(m); app.arrows.updateFor(m.id); }
     };
     const cleanup = () => {
-      gesture.clearIf('frame'); clearTimeout(timer); el.classList.remove('dragging'); document.body.classList.remove('moving');
+      gesture.clearIf('frame'); clearTimeout(timer); el.classList.remove('dragging');
       window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
     };
     gesture.begin('frame', () => up({type: 'guard'}), cancel);

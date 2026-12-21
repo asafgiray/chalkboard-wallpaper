@@ -771,7 +771,7 @@ function bindPress(el, it) {
         moved = true; before = hist().snap();
         app.arrows.live(it.id);
         if (long) { app.ui.closeCtx(); long = false; }
-        el.classList.remove('holding'); el.classList.add('dragging'); document.body.classList.add('moving');
+        el.classList.remove('holding'); el.classList.add('dragging');
       }
       if (moved) {
         it.x = ox + dx / s; it.y = oy + dy / s;
@@ -784,7 +784,7 @@ function bindPress(el, it) {
       gesture.clearIf('item');
       clearTimeout(timer);
       window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', finish, true); window.removeEventListener('pointercancel', finish, true);
-      el.classList.remove('holding', 'dragging'); document.body.classList.remove('moving');
+      el.classList.remove('holding', 'dragging');
       app.arrows.live(null);
       if (moved) { hist().commit(before); app.touch(); return; }
       if (blocked || long || hadCtx || ev.type !== 'pointerup') { app.touch(false); return; }
@@ -794,7 +794,7 @@ function bindPress(el, it) {
       if (done) return; done = true;
       clearTimeout(timer);
       window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', finish, true); window.removeEventListener('pointercancel', finish, true);
-      el.classList.remove('holding', 'dragging'); document.body.classList.remove('moving');
+      el.classList.remove('holding', 'dragging');
       app.arrows.live(null);
       it.x = ox; it.y = oy; place(it, el); app.arrows.updateFor(it.id);
       try { el.releasePointerCapture(e.pointerId); } catch (_) {}
