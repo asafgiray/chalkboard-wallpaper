@@ -102,7 +102,9 @@ export function deskSize(it) {
   const c = cell(it), cols = Math.max(1, Math.floor((it.w - 40) / c.w)), n = Math.max(1, desk.items.length);
   const auto = HEAD + 8 + Math.ceil(n / cols) * c.h + 12;
   // dh: elle verilen yükseklik; içerik sığmazsa alan kendi içinde kayar
-  return {cols, h: it.folded ? HEAD + 8 : (it.dh ? Math.max(HEAD + 8 + c.h + 12, it.dh) : auto), auto};
+  // Alan hiçbir zaman ekranın altından taşmaz: taşarsa kenarlar görünmez, boyutlandırılamaz, kaydırılamaz
+  const minH = HEAD + 8 + c.h + 12, room = Math.max(minH, ((app.S && app.S.world.h) || 900) - it.y - 16);
+  return {cols, h: it.folded ? HEAD + 8 : Math.min(room, it.dh ? Math.max(minH, it.dh) : auto), auto};
 }
 export function frameRect(it) {
   if (it.type === 'desk') return {x: it.x, y: it.y, w: it.w, h: deskSize(it).h};
@@ -203,6 +205,7 @@ export function bindFrame(el, it) {
         if (lifted && !lifted.empty) lifted.finish(dx, dy);
         app.history.commit(before);
         app.history.endGroup();
+        if (it.type === 'desk') app.items.rerender(it);   // yeni yerine göre yükseklik (ekrandan taşmasın)
         app.touch(); return;
       }
       if (long || hadCtx || ev.type !== 'pointerup') return;

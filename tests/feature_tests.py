@@ -508,6 +508,8 @@ async def main():
             await add(pg, "add-desk"); await pg.wait_for_timeout(5500)
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
             DK = "S.items.find(i=>i.type==='desk')"
+            ext = await pg.evaluate("(()=>{const A=__chalkboard,d=A.S.items.find(i=>i.type==='desk');const r=document.querySelector('.item.desk .body').getBoundingClientRect(),b=document.querySelector('.item.desk .d-bar');return [r.bottom<=innerHeight+1, !!b&&!b.hidden]})()")
+            ok("13.0 çok dosyalı masaüstü alanı ilk eklenince ekranın altından taşmıyor, kaydırma çubuğu görünüyor", ext == [True, True], ext)
             await pg.evaluate("(()=>{const A=__chalkboard,d=A.S.items.find(i=>i.type==='desk');d.x=500;d.y=120;d.dh=620;A.items.rerender(d);A.items.place(d)})()"); await pg.wait_for_timeout(300)
             d0 = await S(pg, f"[{DK}.x,{DK}.y,{DK}.w]")
             def hcenter(sel): return f"(()=>{{const e=document.querySelector('{sel}').getBoundingClientRect();return [e.x+e.width/2,e.y+e.height/2]}})()"
