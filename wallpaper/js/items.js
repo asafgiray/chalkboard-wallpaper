@@ -756,7 +756,7 @@ function bindPress(el, it) {
     const sx = e.clientX, sy = e.clientY, ox = it.x, oy = it.y, s = app.view.s, downTarget = e.target;
     let moved = false, long = false, done = false, blocked = false, before = null;
     el.classList.add('holding');
-    const timer = setTimeout(() => { long = true; el.classList.remove('holding'); openCtx(el, it); }, LONG_PRESS_MS);
+    const timer = setTimeout(() => { long = true; el.classList.remove('holding'); openCtx(el.isConnected ? el : (els.get(it.id) || el), it); }, LONG_PRESS_MS);
     const move = ev => {
       const dx = ev.clientX - sx, dy = ev.clientY - sy;
       if (!moved && !blocked && Math.hypot(dx, dy) > DRAG_SLOP_PX) {

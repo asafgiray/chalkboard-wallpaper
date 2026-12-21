@@ -502,12 +502,13 @@ async def main():
             await c2.close()
 
             # ===================== 13. İkinci geri bildirim: masaüstü alanı, kilit ekranı, küçük hatalar =====================
-            for i in range(24): (DESK / f"belge {i:02d}.txt").write_text("x")
+            for i in range(60): (DESK / f"belge {i:02d}.txt").write_text("x")
             await pg.evaluate("__chalkboard.store.boards.create()"); await pg.wait_for_timeout(500)
             await pg.keyboard.press("Escape")
             await add(pg, "add-desk"); await pg.wait_for_timeout(5500)
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(200)
             DK = "S.items.find(i=>i.type==='desk')"
+            await pg.evaluate("(()=>{const A=__chalkboard,d=A.S.items.find(i=>i.type==='desk');d.x=500;d.y=120;d.dh=620;A.items.rerender(d);A.items.place(d)})()"); await pg.wait_for_timeout(300)
             d0 = await S(pg, f"[{DK}.x,{DK}.y,{DK}.w]")
             def hcenter(sel): return f"(()=>{{const e=document.querySelector('{sel}').getBoundingClientRect();return [e.x+e.width/2,e.y+e.height/2]}})()"
             r = await pg.evaluate(hcenter(".item.desk .rz-n"))
@@ -522,10 +523,19 @@ async def main():
             ok("13.2 masaüstü alanı sol kenarından da boyutlandırılıyor (sağ kenar yerinde kalıyor)",
                abs(d1[0] - (d0[0] - 120)) <= 2 and abs(d1[0] + d1[1] - (d0[0] + d0[2])) <= 2, [d0, d1])
             opened0 = log().count("Masaüstünden açıldı")
-            gb = await pg.evaluate("(()=>{const g=document.querySelector('.item.desk .d-grid').getBoundingClientRect();return [g.x+g.width/2,g.y+g.height-40]})()")
+            gb = await pg.evaluate("(()=>{const g=document.querySelector('.item.desk .d-grid').getBoundingClientRect();return [g.x+g.width/2,Math.min(g.bottom,innerHeight)-30]})()")
             await drag(pg, [gb, (gb[0], gb[1] - 50), (gb[0], gb[1] - 110)], steps=4); await pg.wait_for_timeout(500)
             st = await pg.evaluate("document.querySelector('.item.desk .d-grid').scrollTop")
             ok("13.3 masaüstü alanı fareyle tutup kaydırılıyor; kaydırma dosya açmıyor", st > 60 and log().count("Masaüstünden açıldı") == opened0, [st])
+            # kendi kaydırma çubuğu: tutup çekince alan kayıyor; boşluktan tutup çekmek de kaydırıyor
+            await pg.evaluate("document.querySelector('.item.desk .d-grid').scrollTop=0"); await pg.wait_for_timeout(150)
+            tb = await pg.evaluate("(()=>{const b=document.querySelector('.item.desk .d-bar');if(!b||b.hidden)return null;const t=b.firstChild.getBoundingClientRect();return [t.x+t.width/2,t.y+t.height/2]})()")
+            if tb: await drag(pg, [tb, (tb[0], tb[1] + 30), (tb[0], tb[1] + 70)], steps=4); await pg.wait_for_timeout(300)
+            st2 = await pg.evaluate("document.querySelector('.item.desk .d-grid').scrollTop")
+            ok("13.3b masaüstü alanının kaydırma çubuğu fareyle tutulup çekiliyor", bool(tb) and st2 > 40, [tb, st2])
+            await pg.evaluate("__chalkboard.widgets.refreshDesk()"); await pg.wait_for_timeout(300)
+            st3 = await pg.evaluate("document.querySelector('.item.desk .d-grid').scrollTop")
+            ok("13.3c alan yeniden çizilince kaydırma yerinde kalıyor", abs(st3 - st2) <= 2, [st2, st3])
             # taşırken notun üstünden geçerken Lively'nin ikinci "basış"ı sürüklemeyi bozmamalı
             await pg.evaluate("""(()=>{const A=__chalkboard,d=A.S.items.find(i=>i.type==='desk');A.S.items.push({id:'overnote0001',type:'note',x:d.x+d.w+60,y:d.y,z:++A.S.zTop,rot:0,size:'m',color:'#fff27a',title:'Üstünden',text:'geç'});A.items.sync()})()""")
             await pg.wait_for_timeout(200)

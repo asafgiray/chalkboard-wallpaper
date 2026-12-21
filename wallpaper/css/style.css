@@ -460,3 +460,10 @@ body[data-tool="select"] #surface{cursor:crosshair}
 .d-grid{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin}
 /* Bir öğe ya da çerçeve taşınırken diğerleri fareyi yakalamasın (üstlerinden geçerken takılma olmasın) */
 body.moving #items .item:not(.dragging),body.moving #items .item:not(.dragging) *{pointer-events:none!important}
+/* Masaüstü alanı: kendi kaydırma çubuğu (Windows'unki Lively'de tutulamıyor) */
+.d-grid{scrollbar-width:none}
+.d-grid::-webkit-scrollbar{display:none}
+.d-bar{position:absolute;right:6px;width:14px;pointer-events:auto;cursor:pointer;border-radius:7px;background:rgba(255,255,255,.08)}
+.d-bar[hidden]{display:none}
+.d-thumb{width:8px;margin:0 3px;border-radius:4px;background:rgba(255,255,255,.45);will-change:transform}
+.d-bar:hover .d-thumb,.d-bar.on .d-thumb{background:rgba(255,255,255,.75)}

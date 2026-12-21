@@ -99,7 +99,7 @@ const seedOf = id => [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0))
 
 /* ---------------- Çerçeve (grup) ve masaüstü alanı ---------------- */
 export function deskSize(it) {
-  const c = cell(it), cols = Math.max(1, Math.floor((it.w - 24) / c.w)), n = Math.max(1, desk.items.length);
+  const c = cell(it), cols = Math.max(1, Math.floor((it.w - 40) / c.w)), n = Math.max(1, desk.items.length);
   const auto = HEAD + 8 + Math.ceil(n / cols) * c.h + 12;
   // dh: elle verilen yükseklik; içerik sığmazsa alan kendi içinde kayar
   return {cols, h: it.folded ? HEAD + 8 : (it.dh ? Math.max(HEAD + 8 + c.h + 12, it.dh) : auto), auto};
@@ -135,7 +135,7 @@ function renderFrame(it) {
   head.append(h('button', {class: 'g-fold', title: it.folded ? T('Aç') : T('Katla'), 'aria-label': it.folded ? T('Aç') : T('Katla'), html: it.folded ? ICONS.unfold : ICONS.fold}));
   const img = h('img', {class: 'g-frame', alt: '', draggable: 'false'});
   const body = h('div', {class: 'body', style: {width: r.w + 'px', height: r.h + 'px'}}, img, head);
-  if (it.type === 'desk' && !it.folded) body.append(deskGrid(it));
+  if (it.type === 'desk' && !it.folded) { const g = deskGrid(it); body.append(g, deskBar(g)); }
   if (!it.folded) body.append(h('div', {class: 'g-grip', title: T('Boyutlandır')}),
     ...['n', 's', 'e', 'w', 'ne', 'nw', 'sw'].map(d => h('div', {class: 'rz rz-' + d, 'data-rz': d, 'aria-hidden': 'true'})));
   const el = h('div', {class: 'item frame ' + it.type + (it.folded ? ' folded' : '')}, body);
@@ -246,7 +246,7 @@ export function bindFrame(el, it) {
       app.items.place(it);
       const r = frameRect(it);
       body.style.width = r.w + 'px'; body.style.height = r.h + 'px';
-      if (it.type === 'desk') { const g = body.querySelector('.d-grid'); if (g) { g.style.gridTemplateColumns = `repeat(${deskSize(it).cols}, ${cell(it).w}px)`; g.style.maxHeight = (r.h - HEAD - 20) + 'px'; } }
+      if (it.type === 'desk') { const g = body.querySelector('.d-grid'); if (g) { g.style.gridTemplateColumns = `repeat(${deskSize(it).cols}, ${cell(it).w}px)`; g.style.maxHeight = (r.h - HEAD - 20) + 'px'; syncBar(g); } }
     };
     const up = () => {
       gesture.clearIf('resize'); el.classList.remove('resizing');
@@ -329,12 +329,42 @@ function sorted(it) {
   else if (by === 'date') list.sort((a, b) => (b.m.length - a.m.length) || (b.m > a.m ? 1 : b.m < a.m ? -1 : 0));
   return list;                                       // 'type': yardımcının sırası (önce klasörler)
 }
+// Kendi kaydırma çubuğumuz: Lively'de Windows'un çubuğu fareyle tutulamıyor
+const deskScroll = new Map();
+function syncBar(grid) {
+  const bar = grid.parentElement && grid.parentElement.querySelector(':scope > .d-bar'); if (!bar) return;
+  const th = bar.firstChild, need = grid.scrollHeight > grid.clientHeight + 2;
+  bar.hidden = !need; if (!need) return;
+  bar.style.top = grid.offsetTop + 'px'; bar.style.height = grid.clientHeight + 'px';
+  const h = Math.max(28, grid.clientHeight * grid.clientHeight / grid.scrollHeight);
+  th.style.height = h + 'px';
+  th.style.transform = `translateY(${(grid.clientHeight - h) * grid.scrollTop / (grid.scrollHeight - grid.clientHeight)}px)`;
+}
+function deskBar(grid) {
+  const th = h('div', {class: 'd-thumb'}), bar = h('div', {class: 'd-bar', hidden: true}, th);
+  let busy = false;
+  bar.addEventListener('pointerdown', e => {
+    e.stopPropagation(); e.preventDefault();
+    if (busy || e.button !== 0) return;
+    const r = bar.getBoundingClientRect(), tr = th.getBoundingClientRect();
+    const range = () => Math.max(1, bar.clientHeight - th.offsetHeight), maxS = () => grid.scrollHeight - grid.clientHeight;
+    if (e.target !== th) grid.scrollTop = (e.clientY - r.top - th.offsetHeight / 2) / range() * maxS();   // çubuğa tıklayınca oraya atla
+    const sy = e.clientY, s0 = grid.scrollTop; busy = true; bar.classList.add('on');
+    const mv = ev => { grid.scrollTop = s0 + (ev.clientY - sy) / range() * maxS(); };
+    const up = () => { busy = false; bar.classList.remove('on');
+      window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true); };
+    window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
+  });
+  return bar;
+}
 function deskGrid(it) {
   const {cols} = deskSize(it), c = cell(it), fst = it.dfs || 'chalk';
   const sz = deskSize(it);
   const grid = h('div', {class: 'd-grid', style: {gridTemplateColumns: `repeat(${cols}, ${c.w}px)`, maxHeight: (sz.h - HEAD - 20) + 'px'},
     vars: {'--cw': c.w + 'px', '--ch': c.h + 'px', '--ic': c.i + 'px'}});
   dragScroll(grid);                                  // fareyle tutup kaydırma (tekerlek de çalışır)
+  grid.addEventListener('scroll', () => { deskScroll.set(it.id, grid.scrollTop); syncBar(grid); }, {passive: true});
+  requestAnimationFrame(() => { grid.scrollTop = deskScroll.get(it.id) || 0; syncBar(grid); });
   if (desk.state === 'nohelper') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstündeki dosyaları burada görmek için yardımcı programın yeni sürümü gerekli: ChalkboardWallpaper-Setup.exe')})); return grid; }
   if (desk.state === 'error') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstü okunamadı. Birazdan yeniden denenecek.')})); return grid; }
   if (!desk.items.length) { grid.append(h('div', {class: 'd-empty', text: desk.state === 'ok' ? T('Masaüstün boş.') : T('Masaüstü yükleniyor…')})); return grid; }
@@ -346,7 +376,8 @@ function deskGrid(it) {
       : iconImg('/desktop/icon/' + d.id, 'd:' + d.id + ':' + d.m, d.kind, d.ext);
     grid.append(h('button', {class: 'd-ico', 'data-did': d.id, 'data-kind': d.kind, title: d.name}, ic, h('span', {class: 'd-name', text: d.name})));
   }
-  grid.addEventListener('pointerdown', e => { if (e.target.closest('.d-ico')) e.stopPropagation(); });
+  // Alanın içindeki her basış alanındır (boşluktan tutup kaydırınca tahtada çizim/seçim başlamasın)
+  grid.addEventListener('pointerdown', e => e.stopPropagation());
   grid.addEventListener('click', e => {
     const c = e.target.closest('.d-ico'); if (!c) return;
     if (gesture.active()) return;
