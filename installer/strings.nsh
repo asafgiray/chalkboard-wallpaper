@@ -57,8 +57,8 @@ LangString FinishNoHelper ${LANG_TURKISH} "Duvar kâğıdı kuruldu ama yardımc
 LangString FinishNoHelper ${LANG_ENGLISH} "The wallpaper is installed, but the helper app is not running. Reliable saving, the desktop area and the lock screen need it.$\r$\n$\r$\nAntivirus software may have blocked it. Look for ChalkboardHelper.exe in your antivirus reports, mark it as trusted and restart your PC."
 LangString FinishProblem ${LANG_TURKISH} "Dosyalar kuruldu ancak Lively ayarlanırken bir sorun oldu (ayrıntılar bir önceki sayfada).$\r$\n$\r$\nLively Wallpaper'ı açıp Kütüphane'de Chalkboard'a tıklayın. Sorun sürerse tahtadaki ? > Hata bildir ile bize yazın."
 LangString FinishProblem ${LANG_ENGLISH} "The files are installed, but something went wrong while configuring Lively (details on the previous page).$\r$\n$\r$\nOpen Lively Wallpaper and click Chalkboard in the Library. If it keeps happening, tell us via ? > Report a bug on the board."
-LangString FinishLock ${LANG_TURKISH} "Kilit ekranı ayarını aç (Resim seçeneğini seçin)"
-LangString FinishLock ${LANG_ENGLISH} "Open lock screen settings (choose Picture)"
+LangString FinishLock ${LANG_TURKISH} "Kilit ekranı ayarını aç (Resim'i seçin)"
+LangString FinishLock ${LANG_ENGLISH} "Lock screen settings (choose Picture)"
 LangString FinishLink ${LANG_TURKISH} "Kullanım kılavuzu ve sık sorulanlar"
 LangString FinishLink ${LANG_ENGLISH} "User guide and FAQ"
 

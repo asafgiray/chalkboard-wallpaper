@@ -85,7 +85,7 @@ jobs:
       - name: Installer window (texts fit, music button)
         if: ${{ !cancelled() }}
         run: python tests/installer_ui.py
-        env: { PYTHONUTF8: '1' }
+        env: { PYTHONUTF8: '1', PRINT_SHOTS: '1' }
       - name: Installer screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

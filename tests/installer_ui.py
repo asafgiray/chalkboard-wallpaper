@@ -116,16 +116,24 @@ for lang, code in (("tr", 1055), ("en", 1033)):
                 off = "kapalı" if lang == "tr" else "off"
                 ok(f"U1 {lang} müzik düğmesi kapatıp açıyor, seçim sayfa değişince korunuyor", off not in t0 and off in t1 and t2 == t1 and t3 == t0 and "♪" in t0, (t0, t1, t2, t3))
             else: nextpage(win)
-            nextpage(win)                                       # kurulum sayfası
-            for _ in range(100):
-                if u.IsWindowEnabled(u.GetDlgItem(win, 1)): break
-                time.sleep(0.1)
+            nextpage(win)                                       # kurulum sayfası; bitince bitiş sayfasına kendi geçer
+            inst = inner(win)
             if res == 0: look("3-kurulum")
-            nextpage(win); look(f"4-bitis-{res}", True)
+            for _ in range(150):
+                if inner(win) and inner(win) != inst: break
+                time.sleep(0.1)
+            time.sleep(0.6); look(f"4-bitis-{res}", True)
+            shown = [ctext(c) for c in children(inner(win)) if u.IsWindowVisible(c) and ctext(c).strip()]
+            ok(f"U4 {tag} bitiş sayfasında başlık, metin, kilit ekranı kutusu ve kılavuz bağlantısı var", len(shown) == 4, shown)
             bad = [f"{n}: {x}" for n, b, _ in seen for x in b]
             ok(f"U2 {tag} yazıların hepsi kutusuna sığıyor, üst üste binen yok ({', '.join(n for n, _, _ in seen)})", not bad, bad)
             ok(f"U3 {tag} müzik düğmesi bu sayfalarda görünüyor", all(v for _, _, v in seen))
         finally:
             p.kill(); p.wait(10); time.sleep(0.3)
+if os.environ.get("PRINT_SHOTS"):                                # görüntüleri günlüğe yaz (indirme gerekmeden bakılabilsin)
+    import base64
+    for f in sorted(OUT.glob("*.png")):
+        b = base64.b64encode(f.read_bytes()).decode()
+        for i in range(0, len(b), 3000): print(f"SHOT {f.stem} {b[i:i + 3000]}", flush=True)
 print(f"\nSONUÇ: {sum(results)}/{len(results)} geçti   (görüntüler: {OUT})")
 sys.exit(0 if all(results) else 1)

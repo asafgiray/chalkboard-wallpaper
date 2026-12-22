@@ -190,7 +190,8 @@ async def main():
                len(cleaned) <= 200 and total <= 4000 and all(blk["k"] in ("p", "h", "li") for blk in cleaned) and all(0 <= x.get("f", 0) <= 15 for blk in cleaned for x in blk["r"]), (len(cleaned), total))
             # yazı boyutu
             nb = pg.locator(".note").last.locator(".note-title")
-            bx = await nb.bounding_box(); await pg.mouse.move(bx["x"] + 20, bx["y"] + 8); await pg.mouse.down(); await pg.wait_for_selector("#ctx:not([hidden]) .seg", timeout=5000); await pg.mouse.up()
+            bx = await nb.bounding_box(); await pg.mouse.move(bx["x"] + bx["width"] / 2, bx["y"] + bx["height"] / 2)   # not rastgele eğik: köşeye basınca kenar tutamacına denk gelebiliyordu
+            await pg.mouse.down(); await pg.wait_for_selector("#ctx:not([hidden]) .seg", timeout=5000); await pg.mouse.up()
             fs0 = await pg.evaluate("parseFloat(getComputedStyle([...document.querySelectorAll('.note .note-text')].pop()).fontSize)")
             await pg.click("#ctx .seg >> nth=1 >> button >> nth=2"); await pg.wait_for_timeout(200)
             fs1 = await pg.evaluate("parseFloat(getComputedStyle([...document.querySelectorAll('.note .note-text')].pop()).fontSize)")

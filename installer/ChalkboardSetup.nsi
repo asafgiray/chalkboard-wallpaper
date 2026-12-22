@@ -362,6 +362,7 @@ Section "Chalkboard Wallpaper" SecMain
     StrCpy $R1 ""
     Call RunWait
     StrCpy $Result $UiTest
+    Sleep 1500                            ; görüntü alınabilsin
     Goto done
   ${EndIf}
   ${If} $Lively == ""
