@@ -58,6 +58,7 @@ def problems(win):
         if not u.IsWindowVisible(c): continue
         k, t, r = cls(c), ctext(c), rect(c); w, h = r[2] - r[0], r[3] - r[1]
         style = u.GetWindowLongW(c, -16)
+        if k == "Static" and (style & 0x1F) == 0xE and u.GetParent(c) != win: boxes.append(("[resim]", r)); continue    # yazı resmin altında kalmasın
         if k == "Static" and (style & 0x1F) not in (0, 1, 2): continue         # resim, çizgi
         if k not in ("Static", "Button") or not t.strip(): continue
         btn = k == "Button"; kind = style & 0xF; push = btn and (kind in (0, 1) or style & 0x1000)

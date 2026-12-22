@@ -55,26 +55,24 @@ def chalk_line(d, pts, width, color=CHALK, rnd=None):
             t = rnd.random(); x = x1 + (x2 - x1) * t; y = y1 + (y2 - y1) * t
             d.point((x + rnd.uniform(-width, width), y + rnd.uniform(-width, width)), fill=color)
 
-def welcome():
-    W, H = 164, 314; S = 2
-    im = chalk_texture(W * S, H * S).convert("RGBA"); d = ImageDraw.Draw(im)
-    d.rectangle((0, 0, W*S - 1, H*S - 1), outline=WOOD, width=10)
-    d.rectangle((5, 5, W*S - 6, H*S - 6), outline=WOOD2, width=3)
-    ic = board_icon(150); im.alpha_composite(ic, ((W*S - 150)//2, 70))
+def welcome(out_w, out_h, name):
+    z = 2.5; W, H = 820, 1570; Z = lambda *v: tuple(int(round(x * z)) for x in v)
+    im = chalk_texture(328, 628).resize((W, H), Image.BICUBIC).convert("RGBA"); d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, W - 1, H - 1), outline=WOOD, width=25)
+    d.rectangle((12, 12, W - 13, H - 13), outline=WOOD2, width=7)
+    ic = board_icon(375); im.alpha_composite(ic, ((W - 375) // 2, 175))
     rnd = random.Random(7)
-    # "Chalkboard" yazısı
-    f = font(34); t = "Chalkboard"; tw = d.textlength(t, font=f)
-    d.text(((W*S - tw)/2, 250), t, font=f, fill=CHALK)
-    f2 = font(22, False); t2 = "Wallpaper"; tw2 = d.textlength(t2, font=f2)
-    d.text(((W*S - tw2)/2, 292), t2, font=f2, fill=(200, 210, 200))
+    for t, f, y, c in (("Chalkboard", font(85), 625, CHALK), ("Wallpaper", font(55, False), 732, (200, 210, 200))):
+        d.text(((W - d.textlength(t, font=f)) / 2, y), t, font=f, fill=c)
     # karalamalar
-    chalk_line(d, [(40, 380), (90, 360), (140, 392), (200, 352), (260, 380), (290, 368)], 5, rnd=rnd)
-    for i, (x, y, c) in enumerate([(56, 430, (255, 242, 122)), (120, 470, (122, 200, 255)), (200, 440, (255, 150, 160))]):
-        d.rounded_rectangle((x, y, x + 64, y + 56), 6, fill=c); d.line((x + 10, y + 18, x + 50, y + 18), fill=(80, 80, 80), width=3); d.line((x + 10, y + 32, x + 40, y + 32), fill=(80, 80, 80), width=3)
-    chalk_line(d, [(70, 560), (110, 575), (150, 555), (190, 580), (240, 560)], 4, color=(244, 200, 80), rnd=rnd)
-    d.rectangle((0, H*S - 34, W*S, H*S), fill=WOOD); d.rounded_rectangle((90, H*S - 48, 170, H*S - 34), 5, fill=CHALK)
-    im = im.resize((W, H), Image.LANCZOS).convert("RGB")
-    im.save(ROOT / "installer" / "welcome.bmp")
+    chalk_line(d, [Z(*q) for q in [(40, 380), (90, 360), (140, 392), (200, 352), (260, 380), (290, 368)]], 12, rnd=rnd)
+    for x, y, c in [(56, 430, (255, 242, 122)), (120, 470, (122, 200, 255)), (200, 440, (255, 150, 160))]:
+        d.rounded_rectangle(Z(x, y, x + 64, y + 56), 15, fill=c)
+        for yy, x2 in ((18, 50), (32, 40)): d.line(Z(x + 10, y + yy, x + x2, y + yy), fill=(80, 80, 80), width=7)
+    chalk_line(d, [Z(*q) for q in [(70, 560), (110, 575), (150, 555), (190, 580), (240, 560)]], 10, color=(244, 200, 80), rnd=rnd)
+    d.rectangle((0, H - 85, W, H), fill=WOOD); d.rounded_rectangle((225, H - 120, 425, H - 85), 12, fill=CHALK)
+    # Kurulum penceresinin resim alanıyla birebir aynı boyut: Windows büyütürken pürüzlendirmesin. 256 renk: küçük dosya
+    im.convert("RGB").resize((out_w, out_h), Image.LANCZOS).quantize(255, dither=Image.Dither.FLOYDSTEINBERG).save(ROOT / "installer" / name)
 
 def header():
     W, H = 150, 57; S = 2
@@ -83,4 +81,4 @@ def header():
     im.resize((W, H), Image.LANCZOS).convert("RGB").save(ROOT / "installer" / "header.bmp")
 
 if __name__ == "__main__":
-    save_ico(); welcome(); header(); print("ok")
+    save_ico(); [welcome(round(191 * k / 100), round(362 * k / 100), f"welcome{k}.bmp") for k in (100, 125, 150, 200)]; header(); print("ok")

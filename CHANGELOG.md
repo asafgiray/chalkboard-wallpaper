@@ -36,6 +36,17 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
     - The emoji list keeps its scroll position after picking; the first-run tour no longer covers the welcome
       note; a new desktop area or frame is placed away from drawings.
     - The installer's last page explains how to make Lively start with Windows.
+  - Third round / Üçüncü tur:
+    - Feature tips: the first time a feature becomes active on the board, a short tip explains what it does and how
+      to use it (18 features; can be turned off in Settings > Advanced). / Özellik ipuçları.
+    - Desktop area: rest the mouse on the new ▲ ▼ strip and the list scrolls by itself. Lively never passes the mouse
+      wheel to wallpapers, so the wheel cannot work there. / Tekerleksiz kaydırma şeridi.
+    - Installer: larger type, texts that were cut off now fit (checked on real Windows in both languages), live
+      progress, quiet music with an on/off button. / Kurulum: kesilen yazılar düzeltildi, müzik ve kapatma düğmesi.
+    - Fixes from a full review: doubled Enter in to-do lists and note titles; bug report closing while you type;
+      doubled letters in Help; the helper froze while a file picker was open; the lock screen kept the old board
+      after creating/deleting a board or when a window opened right away; pinned areas could be resized; boards kept
+      only in memory were missing from backups; an interrupted save is now restored from its last good copy.
 - **Resize notes from any edge or corner:** drag a note's left, right, top or bottom edge or a corner; the text
   size stays the same. Picking Small/Medium/Large in the note menu goes back to a square note.
   **Notlar her kenardan ve köşeden boyutlandırılıyor;** yazı boyutu değişmez.

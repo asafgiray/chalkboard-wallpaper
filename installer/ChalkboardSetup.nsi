@@ -46,8 +46,8 @@ VIAddVersionKey /LANG=0 "Comments" "${REPO}"
 
 !define MUI_ICON "..\app\chalkboard.ico"
 !define MUI_UNICON "..\app\chalkboard.ico"
-!define MUI_WELCOMEFINISHPAGE_BITMAP "welcome.bmp"
-!define MUI_UNWELCOMEFINISHPAGE_BITMAP "welcome.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "welcome100.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "welcome100.bmp"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "header.bmp"
@@ -76,6 +76,8 @@ Var UiTest          ; /UITEST=<sonuç kodu>: hiçbir şey kurmadan tüm sayfalar
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW MusicTimer
 !insertmacro MUI_PAGE_WELCOME
 Page custom OptionsPage OptionsLeave
+!define MUI_PAGE_HEADER_TEXT "$(InstTitle)"
+!define MUI_PAGE_HEADER_SUBTEXT "$(InstSub)"
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "$(FinishTitle)"
 !define MUI_FINISHPAGE_TEXT "$FinishText"
@@ -126,10 +128,25 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+; Ekran ölçeğine uygun resim (%100, 125, 150, 200): büyütülünce pürüzlenmesin
+Function PickPicture
+  System::Call 'user32::GetDC(p 0) p.r1'
+  System::Call 'gdi32::GetDeviceCaps(p r1, i 88) i.r2'
+  System::Call 'user32::ReleaseDC(p 0, p r1)'
+  ${If} $2 > 160
+    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "welcome200.bmp"
+  ${ElseIf} $2 > 130
+    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "welcome150.bmp"
+  ${ElseIf} $2 > 105
+    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "welcome125.bmp"
+  ${EndIf}
+FunctionEnd
+
 ; ---------------- Müzik ----------------
 ; Hafif sesli kısa bir döngü (installer/music.wav, tools/make_music.py ile üretildi). Düğme her sayfada
 ; aynı yerdedir; sayfalarda zamanlayıcıyla, kurulum sürerken de adımların arasında denetlenir.
 Function MusicInit
+  Call PickPicture
   File "/oname=$PLUGINSDIR\music.wav" "music.wav"
   StrCpy $MusicOn 0
   System::Call '*(i 7, i 201, i 72, i 14) p.r1'
@@ -177,14 +194,22 @@ Function .onGUIEnd
 FunctionEnd
 
 ; Bitiş sayfası: hazır düzen yazıya yalnız 60 birim yer ayırıyor, uzun metin kesiliyordu
+; $6: sol kenar, $7: genişlik (hazır düzendekiyle aynı), $8: başlığın yüksekliği = 28 birim
 !macro PlaceUnits HWND Y H
-  System::Call '*(i 120, i ${Y}, i 195, i ${H}) p.r1'
-  System::Call 'user32::MapDialogRect(p $mui.FinishPage, p r1)'
-  System::Call '*$1(i.r2, i.r3, i.r4, i.r5)'
-  System::Free $1
-  System::Call 'user32::MoveWindow(p ${HWND}, i r2, i r3, i r4, i r5, i 1)'
+  IntOp $2 ${Y} * $8
+  IntOp $2 $2 / 28
+  IntOp $3 ${H} * $8
+  IntOp $3 $3 / 28
+  System::Call 'user32::MoveWindow(p ${HWND}, i r6, i r2, i r7, i r3, i 1)'
 !macroend
 Function FinishShow
+  System::Call '*(i, i, i, i) p.r1'
+  System::Call 'user32::GetWindowRect(p $mui.FinishPage.Title, p r1)'
+  System::Call 'user32::MapWindowPoints(p 0, p $mui.FinishPage, p r1, i 2)'
+  System::Call '*$1(i.r6, i.r3, i.r7, i.r8)'
+  System::Free $1
+  IntOp $7 $7 - $6
+  IntOp $8 $8 - $3
   !insertmacro PlaceUnits $mui.FinishPage.Title 10 24
   !insertmacro PlaceUnits $mui.FinishPage.Text 36 118
   !insertmacro PlaceUnits $mui.FinishPage.ShowReadme 158 12
