@@ -18,7 +18,7 @@ namespace Chalkboard
 
         class Ctx
         {
-            public NetworkStream S; public string Cors = "";
+            public NetworkStream S; public string Cors = ""; public string Picked;   // seçme penceresinde seçilen yol
             public void Send(int code, byte[] body, string type = JsonType)
             {
                 if (body == null) body = new byte[0];
@@ -142,7 +142,29 @@ namespace Chalkboard
                     got += n;
                 }
             }
+            // Seçme penceresi (klasör, dosya, resim, yedek) kilidin DIŞINDA açılır: kullanıcı seçim yaparken
+            // kayıt, yoklama ve kilit ekranı durmaz. Aynı anda tek pencere.
+            string pick = PickKind(route);
+            if (pick != null)
+            {
+                if (System.Threading.Interlocked.CompareExchange(ref Picking, 1, 0) != 0) { c.J(200, "{\"error\":\"busy\"}"); return; }
+                try { c.Picked = ShowPicker(pick); } finally { Picking = 0; }
+            }
             lock (Gate) Route(c, route, method, path, query, access, boardId, itemId, body);
+        }
+
+        static int Picking;
+        static string PickKind(string route)
+        {
+            switch (route)
+            {
+                case "POST /folders/pick": return "folder";
+                case "POST /shortcut/pick": return "file";
+                case "POST /image/pick": return "image";
+                case "POST /media/pick": return "media";
+                case "POST /backup/pick": return "backup";
+                default: return null;
+            }
         }
 
         static void Route(Ctx c, string route, string method, string path, string query, string access, string boardId, string itemId, byte[] body)
@@ -226,7 +248,7 @@ namespace Chalkboard
                     }
                 case "POST /backup/pick":
                     {
-                        string p = ShowPicker("backup");
+                        string p = c.Picked;
                         if (p == null) { c.J(200, "{\"cancel\":true}"); return; }
                         var fi = new FileInfo(p);
                         if (!fi.Exists) { c.J(200, "{\"error\":\"missing\"}"); return; }
@@ -256,7 +278,7 @@ namespace Chalkboard
                     return;
                 case "POST /folders/pick":
                     {
-                        string p = ShowPicker("folder");
+                        string p = c.Picked;
                         if (p == null) { c.J(200, "{\"cancel\":true}"); return; }
                         if (!Directory.Exists(p)) { c.J(200, "{\"error\":\"missing\"}"); return; }
                         var list = GetFolders();
@@ -290,7 +312,7 @@ namespace Chalkboard
                     }
                 case "POST /media/pick":
                     {
-                        string p = ShowPicker("media");
+                        string p = c.Picked;
                         if (p == null) { c.J(200, "{\"cancel\":true}"); return; }
                         var fi = new FileInfo(p);
                         if (!fi.Exists) { c.J(200, "{\"error\":\"missing\"}"); return; }
@@ -343,7 +365,7 @@ namespace Chalkboard
                     }
                 case "POST /shortcut/pick":
                     {
-                        string p = ShowPicker("file");
+                        string p = c.Picked;
                         if (p == null) { c.J(200, "{\"cancel\":true}"); return; }
                         if (!File.Exists(p)) { c.J(200, "{\"error\":\"missing\"}"); return; }
                         var list = GetFolders();
@@ -385,7 +407,7 @@ namespace Chalkboard
                     }
                 case "POST /image/pick":
                     {
-                        string p = ShowPicker("image");
+                        string p = c.Picked;
                         if (p == null) { c.J(200, "{\"cancel\":true}"); return; }
                         var fi = new FileInfo(p);
                         if (!fi.Exists) { c.J(200, "{\"error\":\"missing\"}"); return; }

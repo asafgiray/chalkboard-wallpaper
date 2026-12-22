@@ -132,8 +132,10 @@ function scrollParent(el, root) {
   return null;
 }
 export function dragScroll(root) {
+  let busy = false;                                   // sürükleme sürerken gelen ikinci "basış" yok sayılır
   root.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.button !== 1) return;
+    if (busy) { e.stopPropagation(); e.preventDefault(); return; }
     if (e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
     const sc = scrollParent(e.target, root); if (!sc) return;
     if (e.button === 1) e.preventDefault();
@@ -148,6 +150,7 @@ export function dragScroll(root) {
     };
     const up = ev => {
       if (ev.pointerId !== id) return;
+      busy = false;
       window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true);
       sc.classList.remove('drag-scrolling');
       if (moved) {                                    // kaydırma bir tıklama sayılmasın (emoji eklenmesin)
@@ -156,6 +159,7 @@ export function dragScroll(root) {
         setTimeout(() => window.removeEventListener('click', kill, true), 0);
       }
     };
+    busy = true;
     window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
   }, true);
 }

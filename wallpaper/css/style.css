@@ -446,13 +446,13 @@ body[data-tool="select"] #surface{cursor:crosshair}
 .coach-ring[hidden]{display:none}
 .coach-ring.pulse{animation:coachpulse .8s ease-in-out 3}
 @keyframes coachpulse{50%{box-shadow:0 0 0 3px #ffe873,0 0 0 10px rgba(255,232,115,.15),0 0 34px rgba(255,232,115,.6)}}
-#coach{position:fixed;left:0;top:0;z-index:100004;width:min(340px,calc(100vw - 20px));border-radius:16px;padding:16px 16px 12px;display:flex;flex-direction:column;gap:8px;
+#coach,#tip{position:fixed;left:0;top:0;z-index:100004;width:min(340px,calc(100vw - 20px));border-radius:16px;padding:16px 16px 12px;display:flex;flex-direction:column;gap:8px;
   color:var(--ui-text);font-family:"Segoe UI",system-ui,sans-serif;animation:pop .18s ease-out;transition:transform .25s ease}
-#coach .co-step{font-size:11px;letter-spacing:.08em;color:var(--ui-dim)}
-#coach .co-title{font:700 17px "Segoe UI",system-ui,sans-serif}
-#coach .co-text{font-size:13.5px;line-height:1.45;color:#d6d3cc}
-#coach .co-btns{display:flex;align-items:center;gap:6px;margin-top:4px}
-#coach .co-btns .grow{flex:1}
+:is(#coach,#tip) .co-step{font-size:11px;letter-spacing:.08em;color:var(--ui-dim)}
+:is(#coach,#tip) .co-title{font:700 17px "Segoe UI",system-ui,sans-serif}
+:is(#coach,#tip) .co-text{font-size:13.5px;line-height:1.45;color:#d6d3cc}
+:is(#coach,#tip) .co-btns{display:flex;align-items:center;gap:6px;margin-top:4px}
+:is(#coach,#tip) .co-btns .grow{flex:1}
 .drag-scrolling{cursor:grabbing;user-select:none}
 .drag-scrolling *{pointer-events:none}
 /* Çerçeve ve masaüstü alanı: dört kenardan ve köşelerden boyutlandırma; masaüstü alanı içinde kaydırma */
@@ -465,3 +465,17 @@ body[data-tool="select"] #surface{cursor:crosshair}
 .d-bar[hidden]{display:none}
 .d-thumb{width:8px;margin:0 3px;border-radius:4px;background:rgba(255,255,255,.45);will-change:transform}
 .d-bar:hover .d-thumb,.d-bar.on .d-thumb{background:rgba(255,255,255,.75)}
+/* Alanın altındaki ▲ ▼: üstünde durunca kayar (Lively fare tekerleğini iletmiyor) */
+.d-nav{position:absolute;left:12px;right:26px;height:24px;display:flex;gap:6px;pointer-events:auto}
+.d-nav[hidden]{display:none}
+.d-nb{flex:1;border:0;border-radius:8px;background:rgba(255,255,255,.09);color:#f4f1ea;display:grid;place-items:center;cursor:pointer;padding:0}
+.d-nb svg{width:16px;height:16px;pointer-events:none}
+.d-nb:hover{background:rgba(255,255,255,.24)}
+.d-nb.end{opacity:.35}
+.light .d-nb{background:rgba(0,0,0,.08);color:#2a2722}
+.light .d-nb:hover{background:rgba(0,0,0,.18)}
+/* Özellik ipucu kartı */
+#tip{transition:transform .2s ease,opacity .15s ease;z-index:100002}
+#tip.away{opacity:.25;pointer-events:none}
+#tip .tip-off{opacity:.7;font-size:12px}
+.tip-ring{z-index:100001}

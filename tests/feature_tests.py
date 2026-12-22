@@ -591,6 +591,122 @@ async def main():
             await pg.click("#coach .co-next"); await pg.wait_for_timeout(200)
             await pg.evaluate(f"__chalkboard.store.boards.switchTo('{first}')"); await pg.wait_for_timeout(500)
 
+            # ===================== 14. Lively'nin gerçek fare iletisi, tekerleksiz kaydırma, özellik ipuçları =====================
+            # Lively hareketleri "sol tuş basılı" bilgisi olmadan (MK 0x20 -> buttons=8) yollar ve tekerleği hiç iletmez
+            cdp = await pg.context.new_cdp_session(pg)
+            async def lv(t, x, y): await cdp.send("Input.dispatchMouseEvent", {"type": t, "x": x, "y": y, "button": "none" if t == "mouseMoved" else "left", "buttons": 8 if t == "mouseMoved" else 1, "clickCount": 0 if t == "mouseMoved" else 1})
+            async def lvdrag(a, b, n=12):
+                await lv("mouseMoved", *a); await lv("mousePressed", *a)
+                for i in range(1, n + 1): await lv("mouseMoved", a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
+                await lv("mouseReleased", *b); await pg.wait_for_timeout(250)
+            await pg.evaluate("__chalkboard.store.boards.create()"); await pg.wait_for_timeout(500); await pg.keyboard.press("Escape")
+            await add(pg, "add-desk"); await pg.wait_for_timeout(1500); await pg.keyboard.press("Escape")
+            await pg.evaluate("(()=>{const A=__chalkboard,d=A.S.items.find(i=>i.type==='desk');d.x=600;d.y=200;d.dh=460;A.items.rerender(d)})()"); await pg.wait_for_timeout(400)
+            async def top(v=None): return await pg.evaluate("v=>{const g=document.querySelector('.item.desk .d-grid');if(v!==null)g.scrollTop=v;return g.scrollTop}", v)
+            gr = await pg.evaluate("(()=>{const r=document.querySelector('.item.desk .d-grid').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()")
+            opened0 = log().count("Masaüstünden açıldı"); moves = []
+            for px in (gr[0] + 48, gr[0] + gr[2] - 3):
+                await top(0); await lvdrag((px, gr[1] + 200), (px, gr[1] + 80)); moves.append(await top())
+            ok("14.1 Lively'nin yolladığı olaylarla alan dosya üstünden de boşluktan da tutulup kaydırılıyor, dosya açılmıyor",
+               all(m > 100 for m in moves) and log().count("Masaüstünden açıldı") == opened0, moves)
+            nb = await pg.evaluate("[...document.querySelectorAll('.item.desk .d-nb')].map(b=>{const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,b.closest('.d-nav').hidden]})")
+            await top(0); await lv("mouseMoved", *nb[1][:2]); await pg.wait_for_timeout(1000); t1 = await top()
+            await lv("mouseMoved", 300, 800); await pg.wait_for_timeout(80); t2 = await top(); await pg.wait_for_timeout(400); t3 = await top()
+            await lv("mouseMoved", *nb[0][:2]); await pg.wait_for_timeout(900); t4 = await top(); await lv("mouseMoved", 300, 800)
+            ok("14.2 ▼ üstünde bekleyince liste kendiliğinden kayıyor, ayrılınca duruyor, ▲ geri çıkarıyor (tekerlek gerekmez)", not nb[1][2] and t1 > 120 and abs(t3 - t2) <= 2 and t4 < t3 - 80, [t1, t2, t3, t4])
+            hd = await pg.evaluate(hcenter(".item.desk .g-title")); x0 = await S(pg, f"[{DK}.x,{DK}.y]")
+            await lvdrag(hd, (hd[0] - 150, hd[1] + 40)); x1 = await S(pg, f"[{DK}.x,{DK}.y]")
+            ok("14.3 alan Lively olaylarıyla taşınıyor ve bırakılan yerde kalıyor", abs(x1[0] - x0[0] + 150) <= 3 and abs(x1[1] - x0[1] - 40) <= 3, [x0, x1])
+            await pg.evaluate("(()=>{const A=__chalkboard,d=A.S.items.find(i=>i.type==='desk');d.locked=true;A.items.rerender(d)})()")
+            w0 = await S(pg, f"{DK}.w"); r = await pg.evaluate(hcenter(".item.desk .rz-e")); await lvdrag(r, (r[0] + 90, r[1])); w1 = await S(pg, f"{DK}.w")
+            ok("14.4 sabitlenmiş alan kenarından boyutlandırılamıyor", w0 == w1, [w0, w1])
+
+            # Çift gelen Enter yapılacaklar listesinde fazladan madde açmıyor; başlıktan içeriğe geçişte boş satır bırakmıyor
+            ids = await pg.evaluate("""(()=>{const A=__chalkboard,m=(o)=>{const n={type:'note',y:560,z:++A.S.zTop,rot:0,size:'m',color:'#fff27a',title:'',text:'',...o};A.S.items.push(n);return n.id};
+              const r=[m({id:'dupelist0001',x:80,kind:'list',list:[{t:'',d:false}]}),m({id:'dupetitle001',x:340})];A.items.sync();return r})()""")
+            async def dkey(k): await pg.evaluate("k=>{for(let i=0;i<2;i++)document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}))}", k)
+            await pg.click('[data-id="dupelist0001"] .li-text'); await pg.wait_for_timeout(100); await pg.keyboard.type("süt"); await dkey("Enter"); await pg.wait_for_timeout(120); await pg.keyboard.type("ekmek"); await pg.keyboard.press("Escape")
+            await pg.click('[data-id="dupetitle001"] .note-title'); await pg.wait_for_timeout(300); await pg.keyboard.type("Plan"); await dkey("Enter"); await pg.wait_for_timeout(120); await pg.keyboard.type("metin"); await pg.keyboard.press("Escape"); await pg.wait_for_timeout(150)
+            got = await S(pg, "[S.items.find(i=>i.id==='dupelist0001').list.map(r=>r.t),S.items.find(i=>i.id==='dupetitle001').text]")
+            ok("14.5 Lively'nin çift Enter'ı listede boş madde, notta boş satır bırakmıyor", got == [["süt", "ekmek"], "metin"], got)
+
+            # Hata bildirimi yazılırken araç kendiliğinden kapanmıyor
+            await pg.evaluate("__chalkboard.S.settings.idle=1")
+            if await pg.locator("#panel").is_hidden(): await pg.click("#fab")
+            await pg.click("#help"); await pg.click(".help-report"); await pg.click(".rep-text"); await pg.keyboard.type("yarım kalan açıklama"); await pg.wait_for_timeout(2300)
+            keep = await pg.evaluate("(document.querySelector('.rep-text')||{}).value")
+            await pg.evaluate("__chalkboard.S.settings.idle=45;document.activeElement.blur();__chalkboard.ui.selectNone(true)")
+            ok("14.6 hata bildirimi yazarken panel kendiliğinden kapanıp yazıyı silmiyor", keep == "yarım kalan açıklama", keep)
+
+            # Seçme penceresi açıkken yardımcı donmuyor
+            stop_helper(); os.environ["CHALKBOARD_TEST_PICK_DELAY"] = "3000"; start_helper(fresh=False); os.environ.pop("CHALKBOARD_TEST_PICK_DELAY")
+            import threading
+            tk = token(); box = {}
+            th = threading.Thread(target=lambda: box.update(r=req("/folders/pick", b"{}", token=tk))); th.start(); time.sleep(0.6)
+            t0 = time.time(); a = req("/ping"); second = req("/shortcut/pick", b"{}", token=tk); dt = time.time() - t0; th.join()
+            ok("14.7 klasör seçme penceresi açıkken yardımcı yanıt vermeyi sürdürüyor; ikinci pencere açılmıyor",
+               a[0] == 200 and dt < 1.5 and b"busy" in second[2] and box["r"][0] == 200 and b'"id"' in box["r"][2], (round(dt, 2), second, box))
+            # Yazma yarıda kalırsa (dosya yok, .bak var) sonraki açılışta geri gelir
+            bd = TMP / "appdata" / "ChalkboardWallpaper" / "data" / "boards"
+            pair = next((p for p in bd.glob("*.json") if (bd / (p.name + ".bak")).exists()), None)
+            stop_helper(); back = (bd / (pair.name + ".bak")).read_bytes() if pair else b""
+            if pair: pair.unlink()
+            start_helper(fresh=False)
+            ok("14.8 yarıda kalan kayıt açılışta son sağlam kopyadan geri geliyor", bool(pair) and pair.exists() and pair.read_bytes() == back, pair)
+
+            # ---- Özellik ipuçları ----
+            c3, p3 = await new_page(b); await p3.goto(PAGE + "/index.html"); await ready(p3)
+            await p3.evaluate("(()=>{const A=__chalkboard;A.S.settings.tour=true;A.S.items.length=0;A.items.sync();A.tips.force(true)})()")
+            tip = lambda: p3.evaluate("__chalkboard.tips.isOpen()")
+            async def clash(): return await p3.evaluate("""(()=>{const c=document.querySelector('#tip');if(!c)return null;const a=c.getBoundingClientRect();if(a.left<0||a.top<0||a.right>innerWidth||a.bottom>innerHeight)return 'ekran dışı';
+              const o=[...document.querySelectorAll('.tip-ring,#panel:not([hidden]),#ctx:not([hidden]),#selbar:not([hidden])')].filter(e=>!e.hidden).filter(e=>{const r=e.getBoundingClientRect();return r.width*r.height<innerWidth*innerHeight*.4&&Math.min(a.right,r.right)-Math.max(a.left,r.left)>1&&Math.min(a.bottom,r.bottom)-Math.max(a.top,r.top)>1});return o.map(e=>e.id||e.className).join()})()""")
+            seen, bad = {}, {}
+            async def check(key):
+                await p3.wait_for_timeout(450); seen[key] = await tip(); x = await clash()
+                if x: bad[key] = x
+            async def reset():
+                await p3.evaluate("(()=>{const A=__chalkboard;A.tips.close();if(A.S.settings.focus)A.ui.setFocus(false,true);A.S.items.length=0;A.S.arrows.length=0;A.items.sync();A.arrows.renderAll();A.ui.selectNone(true)})()")
+            await add(p3, "add-desk"); await check("desk"); await reset()
+            await add(p3, "add-group"); await check("group"); await p3.keyboard.press("Escape"); await reset()
+            await add(p3, "add-clock"); await check("clock"); await reset()
+            await add(p3, "add-calendar"); await check("calendar"); await reset()
+            for t in ("pen", "marker", "eraser", "shape"):
+                await open_tool(p3, t); await drag(p3, [(900, 500), (1000, 560), (1100, 500)], steps=4); await check(t); await p3.evaluate("__chalkboard.tips.close()")
+            await reset()
+            await open_tool(p3, "note"); await p3.mouse.click(1100, 420); await check("note")
+            foc = await p3.evaluate("document.activeElement.className"); await p3.click("#tip .tip-next"); await p3.keyboard.type("Süt")
+            nt = await S(p3, "S.items.find(i=>i.type==='note').title"); two = await p3.locator("#tip .co-step").text_content()
+            ok("14.9 ipucu yazmayı bölmüyor: kart açıkken ve İleri'ye basınca imleç notta kalıyor", "note-title" in foc and nt == "Süt" and "2 / 2" in two, (foc, nt, two))
+            await p3.keyboard.press("Escape"); await reset()
+            await p3.evaluate("__chalkboard.S.settings.noteKind='list'"); await open_tool(p3, "note"); await p3.mouse.click(1100, 420); await check("list"); await p3.keyboard.press("Escape"); await reset()
+            await open_tool(p3, "emoji"); await p3.mouse.click(1100, 420); await check("sticker")
+            await p3.evaluate("__chalkboard.tips.close()"); await p3.mouse.click(1350, 650); await p3.wait_for_timeout(200); again = await tip()
+            await open_tool(p3, "arrow"); await drag(p3, [(1100, 420), (1200, 520), (1350, 650)], steps=5); await check("arrow"); await p3.evaluate("__chalkboard.tips.close()")
+            await open_tool(p3, "select"); await drag(p3, [(1000, 320), (1200, 320), (1200, 520), (1000, 520), (1000, 330)], steps=5); await check("select"); await reset()
+            await p3.click("#eye"); await check("focus"); await p3.click("#eye"); await reset()
+            await p3.click("#fab"); await p3.click("#board-chip"); await p3.click("#sub .txt.wide >> nth=0"); await check("boards"); await p3.keyboard.press("Escape"); await reset()
+            for k, js in {"folder": "A.items.addFolder('0123456789abcdef','Ev')", "shortcut": "A.items.addShortcut({id:'0123456789abcdef',name:'Hesap'})", "image": "A.items.addImage('0123456789abcdef',.7)"}.items():
+                await p3.evaluate(f"(()=>{{const A=__chalkboard;{js}}})()"); await check(k); await reset()
+            ok("14.10 her özellik tahtada ilk kez etkin olunca kendi ipucu açılıyor (%d özellik)" % len(seen), all(k == v for k, v in seen.items()) and set(seen) == set(await p3.evaluate("__chalkboard.tips.keys")), {k: v for k, v in seen.items() if k != v})
+            ok("14.11 ipucu kartı hedefin, menünün ve ekran kenarının üstüne binmiyor", not bad, bad)
+            ok("14.12 aynı özellik ikinci kez kullanılınca ipucu yeniden açılmıyor", again is None, again)
+            await p3.evaluate("(()=>{const A=__chalkboard;A.tips.reset();A.items.addClock()})()"); await p3.wait_for_timeout(300); k1 = await tip()
+            await p3.evaluate("(()=>{const A=__chalkboard;A.items.remove(A.S.items[0])})()"); await p3.wait_for_timeout(500); k2 = await tip()
+            await p3.evaluate("__chalkboard.items.addCalendar()"); await p3.wait_for_timeout(300); await p3.click("#tip .tip-off"); await p3.wait_for_timeout(100)
+            await p3.evaluate("__chalkboard.items.addGroup()"); await p3.wait_for_timeout(300); k3 = await tip(); await p3.keyboard.press("Escape")
+            await p3.evaluate("__chalkboard.store.flush()"); await p3.reload(); await ready(p3); st5 = await S(p3, "S.settings.tips")
+            ok("14.13 öğe silinince ipucu kapanıyor; 'İpuçlarını kapat' hepsini susturuyor ve ayar saklanıyor", k1 == "clock" and k2 is None and k3 is None and st5.get("off") is True and st5["seen"].get("clock") is True, (k1, k2, k3, st5))
+            await p3.evaluate("(()=>{const A=__chalkboard;A.tips.force(true);A.S.settings.lang='en';A.applySettings();A.tips.setOn(true);A.tips.reset();A.items.sync()})()")
+            texts = []
+            for k in await p3.evaluate("__chalkboard.tips.keys"):
+                await p3.evaluate("k=>{const A=__chalkboard;A.tips.reset();const i=A.S.items[0];A.tips.show(k,i&&i.id)}", k)
+                while await p3.locator("#tip").count():
+                    texts.append(await p3.evaluate("[...document.querySelectorAll('#tip .co-title,#tip .co-text,#tip button')].map(e=>e.textContent).join(' ')"))
+                    await p3.click("#tip .tip-next")
+            ok("14.14 ipuçları İngilizcede de tam (Türkçe kalan yok)", len(texts) >= 5 and not any(ch in "".join(texts) for ch in "ğşıİçöüĞŞ"), [t for t in texts if any(ch in t for ch in "ğşıİçöüĞŞ")])
+            await c3.close()
+            await pg.evaluate(f"__chalkboard.store.boards.switchTo('{first}')"); await pg.wait_for_timeout(500)
+
             # ===================== 10. Rehber, yardım, hata bildirimi =====================
             for lang, first in (("tr", "Hoş geldin! 👋"), ("en", "Welcome! 👋")):
                 await pg.evaluate(f"(()=>{{const A=__chalkboard;A.S.settings.lang='{lang}';A.S.settings.tour=false;A.applySettings();A.help.startTour()}})()"); await pg.wait_for_timeout(300)

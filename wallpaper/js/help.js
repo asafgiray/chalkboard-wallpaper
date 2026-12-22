@@ -5,6 +5,7 @@ import {app} from './app.js';
 import {h, clamp} from './util.js';
 import {ICONS, APP_VERSION} from './config.js';
 import {T, getLang} from './i18n.js';
+import {attachDedupe} from './dedupe.js';
 
 const REPO = 'https://github.com/asafgiray/chalkboard-wallpaper';
 
@@ -29,6 +30,7 @@ const TOPICS = [
   ['boards', 'Tahtalar', 'İş, Ev, Ders… 10 tahtaya kadar. Menünün üstündeki tahta adına dokun.', '#board-chip'],
   ['undo', 'Geri al ve yinele', 'Her şey geri alınabilir. Ctrl+Z bilerek yok: Windows masaüstünde son dosya işlemini geri alır.', '#undo'],
   ['pin', 'Basılı tut', 'Her öğenin rengi, boyutu, sabitleme ve silme ayarları, üzerine basılı tutunca açılır.', null],
+  ['help', 'Özellik ipuçları', 'Bir özelliği ilk kez kullandığında kısa bir anlatım açılır. "Rehberi yeniden başlat" ipuçlarını da baştan gösterir.', null],
   ['eye', 'Odak modu', 'Göz simgesi tahtayı tek dokunuşla gizler ve geri getirir.', '#eye'],
   ['settings', 'Arka plan', '7 zemin ve saydam GIF katmanı Ayarlar\'da; her tahtanın kendi zemini olur.', 'tool:settings'],
   ['save', 'Yedek ve PNG', 'Tek dosyalık yedek, haftalık otomatik yedek ve PNG olarak kaydetme Ayarlar\'da.', 'tool:settings'],
@@ -76,6 +78,7 @@ export function build(sub) {
   sub.classList.add('help');
   if (mode === 'report') { buildReport(sub); return; }
   const inp = h('input', {type: 'search', class: 'search-input', placeholder: T('Bir özelliği ara: kement, yedek, saat…'), value: query, 'aria-label': T('Yardımda ara')});
+  attachDedupe(inp);
   const list = h('div', {class: 'help-list'});
   const draw = () => {
     query = inp.value; list.textContent = '';
@@ -90,9 +93,9 @@ export function build(sub) {
     }
   };
   inp.addEventListener('input', draw);
-  inp.addEventListener('keydown', e => e.stopPropagation());
+  inp.addEventListener('keydown', e => { e.stopPropagation(); app.activity && app.activity(); if (e.key === 'Escape') { inp.blur(); app.ui.selectNone(); } });
   sub.append(inp, list);
-  sub.append(U.row(U.textButton(ICONS.boards, T('Rehberi yeniden başlat'), () => { app.ui.selectNone(true); startTour(); }, 'wide help-tour'),
+  sub.append(U.row(U.textButton(ICONS.boards, T('Rehberi yeniden başlat'), () => { app.ui.selectNone(true); app.tips.reset(); app.tips.setOn(true); startTour(); }, 'wide help-tour'),
                    U.textButton(ICONS.edit, T('Hata bildir'), () => { mode = 'report'; app.ui.refresh(); }, 'wide help-report')));
   sub.append(h('div', {class: 'hint help-ver', text: 'Chalkboard ' + APP_VERSION + ' · ' + T('Yardımcı program') + ': ' + (app.helper.ok ? T('sürüm {v}', {v: app.helper.version}) : T('bağlı değil'))}));
   draw();
@@ -125,7 +128,8 @@ function buildReport(sub) {
   sub.firstChild.textContent = T('Hata bildir');
   const sel = h('select', {class: 'rep-cat', 'aria-label': T('Kategori')}, CATEGORIES.map(c => h('option', {value: c, text: T(c)})));
   const txt = h('textarea', {class: 'rep-text', rows: '5', maxlength: '1500', placeholder: T('Ne oldu? Ne bekliyordun? (isteğe bağlı)'), 'aria-label': T('Açıklama')});
-  for (const e of [sel, txt]) e.addEventListener('keydown', ev => ev.stopPropagation());
+  attachDedupe(txt);
+  for (const e of [sel, txt]) e.addEventListener('keydown', ev => { ev.stopPropagation(); app.activity && app.activity(); });
   const chk = h('input', {type: 'checkbox', checked: true, id: 'rep-tech'});
   const pre = h('pre', {class: 'rep-pre', text: techInfo()});
   const det = h('details', {class: 'rep-det'}, h('summary', {text: T('Neler eklenecek?')}), pre);
@@ -163,6 +167,7 @@ export function maybeTour() {
 }
 export function startTour() {
   endTour(false);
+  app.tips && app.tips.close();
   const card = h('div', {id: 'coach', class: 'glass', role: 'dialog', 'aria-live': 'polite'});
   const ring = h('div', {class: 'coach-ring'});
   card.addEventListener('pointerdown', e => e.stopPropagation());

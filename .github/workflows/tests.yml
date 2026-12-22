@@ -82,6 +82,17 @@ jobs:
       - name: Helper, encryption, installer end to end
         run: python tests/windows_smoke.py
         env: { PYTHONUTF8: '1' }
+      - name: Installer window (texts fit, music button)
+        if: ${{ !cancelled() }}
+        run: python tests/installer_ui.py
+        env: { PYTHONUTF8: '1' }
+      - name: Installer screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-screenshots
+          path: ~/AppData/Local/Temp/chalkboard-ui/*.png
+          retention-days: 7
       - name: Setup steps on Windows
         if: ${{ !cancelled() }}
         run: python tests/setup_tests.py

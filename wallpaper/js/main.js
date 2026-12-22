@@ -12,11 +12,12 @@ import * as history from './history.js';
 import * as select from './select.js';
 import * as widgets from './widgets.js';
 import * as help from './help.js';
+import * as tips from './tips.js';
 import {debounce} from './util.js';
 import {setLang} from './i18n.js';
 
 setLang('auto');                     // kayıtlı dil ayarı yüklenince yeniden uygulanır
-history.init(); world.init(); ink.init(); bg.init(); items.init(); arrows.init(); storage.init(); ui.init(); composite.init(); select.init(); widgets.init(); help.init();
+history.init(); world.init(); ink.init(); bg.init(); items.init(); arrows.init(); storage.init(); ui.init(); composite.init(); select.init(); widgets.init(); help.init(); tips.init();
 
 // Ekran boyutu değişti (ör. ikinci ekran takıldı/çıkarıldı, Lively "Span" düzeni)
 addEventListener('resize', debounce(() => { if (app.S) app.layout(); }, 150));

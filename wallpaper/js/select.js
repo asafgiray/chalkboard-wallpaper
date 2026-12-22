@@ -139,6 +139,7 @@ function finishLasso(pts) {
   if (!ids.size && !probe) { app.ui.toast(T('Seçilen alanda bir şey yok.')); return; }
   sel = {poly: pts, ids};
   show();
+  app.tips.show('select');
 }
 function liftProbe(poly) {
   const b = bounds(poly), rg = app.ink.regionOf(b.x, b.y, b.x + b.w, b.y + b.h); if (!rg) return false;

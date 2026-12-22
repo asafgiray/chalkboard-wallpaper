@@ -184,6 +184,7 @@ export function beginAt(p, item, e) {
     build(arrow);
     for (const o of app.S.arrows) if (o !== arrow && o.a.item && o.a.item === b.item && o.b.item === a.item) paint(o);
     app.touch();
+    app.tips.show('arrow', arrow.id);
   };
   const cancel = () => { cleanup(); };
   gesture.begin('arrow', up, cancel);

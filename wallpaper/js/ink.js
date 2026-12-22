@@ -433,6 +433,7 @@ function endStroke() {
   stroke = null;
   gesture.clearIf('stroke');
   markChanged(); app.touch();
+  app.tips.show(s.tool === 'chalk' ? 'pen' : s.tool);
 }
 function cancelStroke() {
   document.body.classList.remove('stroking');
@@ -557,6 +558,7 @@ function endShape() {
   }
   if (rg) { record(rg, before, 0, 0); before.width = before.height = 0; }
   markChanged(); app.touch();
+  app.tips.show('shape');
 }
 function cancelShape() {
   document.body.classList.remove('stroking');

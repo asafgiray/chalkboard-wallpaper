@@ -168,10 +168,26 @@ namespace Chalkboard
         {
             string tmp = path + ".tmp";
             File.WriteAllBytes(tmp, bytes);
-            if (File.Exists(path)) { File.Copy(path, path + ".bak", true); File.Delete(path); }
+            if (File.Exists(path))
+            {
+                // Tek adımda değiştir: elektrik kesilse bile ya eski ya yeni dosya yerinde kalır
+                try { File.Replace(tmp, path, path + ".bak", true); return; } catch (Exception) { }
+                File.Copy(path, path + ".bak", true); File.Delete(path);
+            }
             File.Move(tmp, path);
         }
         static void WriteSecure(string path, byte[] bytes) { WriteAtomic(path, Protect(bytes)); }
+
+        // Yazma yarıda kalmışsa (dosya yok ama .bak var) son sağlam kopyayı geri koy
+        static void RestoreInterrupted()
+        {
+            foreach (var dir in new[] { DataDir, BoardsDir })
+                foreach (var b in Directory.GetFiles(dir, "*.bak"))
+                {
+                    string f = b.Substring(0, b.Length - 4);
+                    if (!File.Exists(f)) { File.Copy(b, f); Log("Yarım kalan kayıt geri getirildi: " + Path.GetFileName(f)); }
+                }
+        }
 
         static void ProtectExistingFiles()
         {
@@ -498,6 +514,7 @@ namespace Chalkboard
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) listener.ExclusiveAddressUse = true;   // başka bir program aynı portu kapamasın
             try { listener.Start(); } catch (Exception e) { Log("Port " + Port + " açılamadı: " + e.Message); return 1; }
             Log("Başladı (sürüm " + HelperVersion + ", port " + Port + ", kilit ekranı: " + (LockReady ? "True" : "False") + ", dil: " + UiLang + ", şifreleme: " + Enc + ")");
+            try { RestoreInterrupted(); } catch (Exception e) { Log("Geri getirme hatası: " + e.Message); }
             try { ProtectExistingFiles(); } catch (Exception e) { Log("Şifreleme hatası: " + e.Message); }
             try { OptimizeFolders(); } catch (Exception e) { Log("Klasör temizliği: " + e.Message); }
             try { OptimizeImages(); } catch (Exception e) { Log("Resim temizliği: " + e.Message); }

@@ -13,6 +13,7 @@ Unicode true
 ManifestDPIAware true
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+SetFont "Segoe UI" 9          ; varsayılan 8 punto eski yazı tipi küçük ve sıkışıktı
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
@@ -52,6 +53,7 @@ VIAddVersionKey /LANG=0 "Comments" "${REPO}"
 !define MUI_HEADERIMAGE_BITMAP "header.bmp"
 !define MUI_HEADERIMAGE_UNBITMAP "header.bmp"
 !define MUI_ABORTWARNING
+!define MUI_CUSTOMFUNCTION_GUIINIT MusicInit
 
 Var Lively          ; "classic|..." / "store|" / ""
 Var WantLively
@@ -64,16 +66,22 @@ Var CbHide
 Var Result          ; --configure çıkış kodu
 Var FinishText
 Var KeepData
+Var BtnMusic        ; "Müzik açık/kapalı" düğmesi (tüm sayfalarda, sol altta)
+Var MusicOn
+Var UiTest          ; /UITEST=<sonuç kodu>: hiçbir şey kurmadan tüm sayfaları gösterir (tests/installer_ui.py)
 
 ; ---------------- Sayfalar ----------------
 !define MUI_WELCOMEPAGE_TITLE "$(WelcomeTitle)"
 !define MUI_WELCOMEPAGE_TEXT "$(WelcomeText)"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW MusicTimer
 !insertmacro MUI_PAGE_WELCOME
 Page custom OptionsPage OptionsLeave
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "$(FinishTitle)"
 !define MUI_FINISHPAGE_TEXT "$FinishText"
 !define MUI_FINISHPAGE_TEXT_LARGE
+!define MUI_FINISHPAGE_NOREBOOTSUPPORT
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
 !define MUI_FINISHPAGE_SHOWREADME ""
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(FinishLock)"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION OpenLockSettings
@@ -92,6 +100,17 @@ Page custom OptionsPage OptionsLeave
 
 ; ---------------- Başlangıç ----------------
 Function .onInit
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/LANG=" $1            ; 1055 Türkçe, 1033 İngilizce (verilmezse Windows dili)
+  ${IfNot} ${Errors}
+    StrCpy $LANGUAGE $1
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $0 "/UITEST=" $UiTest
+  ${If} ${Errors}
+    StrCpy $UiTest ""
+  ${EndIf}
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
   File "..\build\ChalkboardHelper.exe"
@@ -101,6 +120,136 @@ Function .onInit
   StrCpy $OptSpan 0
   StrCpy $OptHide 0
   StrCpy $WantLively 1
+  ${If} $UiTest != ""                     ; en kalabalık sayfa düzeni denensin
+    StrCpy $Lively ""
+    StrCpy $Screens 2
+  ${EndIf}
+FunctionEnd
+
+; ---------------- Müzik ----------------
+; Hafif sesli kısa bir döngü (installer/music.wav, tools/make_music.py ile üretildi). Düğme her sayfada
+; aynı yerdedir; sayfalarda zamanlayıcıyla, kurulum sürerken de adımların arasında denetlenir.
+Function MusicInit
+  File "/oname=$PLUGINSDIR\music.wav" "music.wav"
+  StrCpy $MusicOn 0
+  System::Call '*(i 7, i 201, i 72, i 14) p.r1'
+  System::Call 'user32::MapDialogRect(p $HWNDPARENT, p r1)'
+  System::Call '*$1(i.r2, i.r3, i.r4, i.r5)'
+  System::Call 'user32::GetWindowRect(p $mui.Button.Cancel, p r1)'
+  System::Call 'user32::MapWindowPoints(p 0, p $HWNDPARENT, p r1, i 2)'
+  System::Call '*$1(i, i.r3, i, i.r5)'
+  System::Free $1
+  IntOp $5 $5 - $3
+  System::Call 'kernel32::GetModuleHandle(p 0) p.r6'
+  ; WS_CHILD|WS_VISIBLE|WS_TABSTOP | BS_AUTOCHECKBOX|BS_PUSHLIKE
+  System::Call 'user32::CreateWindowEx(i 0, t "BUTTON", t "$(MusicOnText)", i 0x50011003, i r2, i r3, i r4, i r5, p $HWNDPARENT, p 1900, p r6, p 0) p.s'
+  Pop $BtnMusic
+  SendMessage $mui.Button.Cancel ${WM_GETFONT} 0 0 $0
+  SendMessage $BtnMusic ${WM_SETFONT} $0 1
+  SendMessage $BtnMusic ${BM_SETCHECK} ${BST_CHECKED} 0
+  Call MusicSync
+FunctionEnd
+
+; Düğme değiştiyse müziği başlat/durdur (hiçbir değişkeni bozmaz)
+Function MusicSync
+  Push $0
+  ${If} $BtnMusic != ""
+    SendMessage $BtnMusic ${BM_GETCHECK} 0 0 $0
+    ${If} $0 != $MusicOn
+      StrCpy $MusicOn $0
+      ${If} $0 == ${BST_CHECKED}
+        SendMessage $BtnMusic ${WM_SETTEXT} 0 "STR:$(MusicOnText)"
+        ; SND_ASYNC | SND_NODEFAULT | SND_LOOP | SND_FILENAME
+        System::Call 'winmm::PlaySound(t "$PLUGINSDIR\music.wav", p 0, i 0x2000B) i.n'
+      ${Else}
+        SendMessage $BtnMusic ${WM_SETTEXT} 0 "STR:$(MusicOffText)"
+        System::Call 'winmm::PlaySound(p 0, p 0, i 0) i.n'
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  Pop $0
+FunctionEnd
+Function MusicTimer
+  ${NSD_CreateTimer} MusicSync 150
+FunctionEnd
+Function .onGUIEnd
+  System::Call 'winmm::PlaySound(p 0, p 0, i 0) i.n'
+FunctionEnd
+
+; Bitiş sayfası: hazır düzen yazıya yalnız 60 birim yer ayırıyor, uzun metin kesiliyordu
+!macro PlaceUnits HWND Y H
+  System::Call '*(i 120, i ${Y}, i 195, i ${H}) p.r1'
+  System::Call 'user32::MapDialogRect(p $mui.FinishPage, p r1)'
+  System::Call '*$1(i.r2, i.r3, i.r4, i.r5)'
+  System::Free $1
+  System::Call 'user32::MoveWindow(p ${HWND}, i r2, i r3, i r4, i r5, i 1)'
+!macroend
+Function FinishShow
+  !insertmacro PlaceUnits $mui.FinishPage.Title 10 24
+  !insertmacro PlaceUnits $mui.FinishPage.Text 36 118
+  !insertmacro PlaceUnits $mui.FinishPage.ShowReadme 158 12
+  !insertmacro PlaceUnits $mui.FinishPage.Link 176 11
+  Call MusicTimer
+FunctionEnd
+
+; ---------------- Komut çalıştırma ----------------
+; $R0: komut, $R1: çıktı dosyası (UTF-16) ya da "" -> $R2: çıkış kodu (-1 başlamadı)
+; Pencere donmaz: çıktı satır satır gösterilir, müzik düğmesi bu sırada da çalışır.
+Var RunPos
+Function RunWait
+  StrCpy $R2 -1
+  StrCpy $RunPos 0
+  System::Alloc 68
+  Pop $R3
+  System::Call '*$R3(i 68)'
+  System::Call '*(p 0, p 0, i 0, i 0) p.R4'
+  System::Call 'kernel32::CreateProcessW(p 0, w R0, p 0, p 0, i 0, i 0x08000000, p 0, p 0, p R3, p R4) i.R5'
+  ${If} $R5 != 0
+    System::Call '*$R4(p.R6, p.R7, i, i)'
+    ${Do}
+      System::Call 'kernel32::WaitForSingleObject(p R6, i 120) i.R8'
+      Call MusicSync
+      Call RunLog
+    ${LoopWhile} $R8 == 258
+    System::Call 'kernel32::GetExitCodeProcess(p R6, *i.R2)'
+    System::Call 'kernel32::CloseHandle(p R6)'
+    System::Call 'kernel32::CloseHandle(p R7)'
+  ${EndIf}
+  System::Free $R3
+  System::Free $R4
+FunctionEnd
+Function RunLog
+  ${If} $R1 == ""
+  ${OrIfNot} ${FileExists} "$R1"
+    Return
+  ${EndIf}
+  ClearErrors
+  FileOpen $R9 "$R1" r
+  ${If} ${Errors}
+    Return
+  ${EndIf}
+  FileSeek $R9 $RunPos SET
+  ${Do}
+    ClearErrors
+    FileReadUTF16LE $R9 $0
+    ${If} ${Errors}
+      ${Break}
+    ${EndIf}
+    ${Do}                                  ; satır sonunu at
+      StrCpy $1 $0 1 -1
+      ${If} $1 == "$\r"
+      ${OrIf} $1 == "$\n"
+        StrCpy $0 $0 -1
+      ${Else}
+        ${Break}
+      ${EndIf}
+    ${Loop}
+    ${If} $0 != ""
+      DetailPrint "$0"
+    ${EndIf}
+  ${Loop}
+  FileSeek $R9 0 CUR $RunPos
+  FileClose $R9
 FunctionEnd
 
 Function DetectLively
@@ -121,41 +270,51 @@ Function OptionsPage
   ${If} $0 == error
     Abort
   ${EndIf}
+  ; Kısa onay kutusu + altında açıklama satırı: uzun kutu yazıları kesiliyordu
   StrCpy $1 0
   ${If} $Lively == ""
-    ${NSD_CreateLabel} 0 0 100% 36u "$(OptNoLively)"
+    ${NSD_CreateLabel} 0 0 100% 18u "$(OptNoLively)"
     Pop $0
-    ${NSD_CreateCheckbox} 10u 38u 100% 12u "$(OptInstallLively)"
+    ${NSD_CreateCheckbox} 0 20u 100% 11u "$(OptInstallLively)"
     Pop $CbLively
     ${If} $WantLively == 1
       ${NSD_Check} $CbLively
     ${EndIf}
-    StrCpy $1 58
-  ${Else}
-    ${NSD_CreateLabel} 0 0 100% 20u "$(OptHasLively)"
+    ${NSD_CreateLabel} 12u 31u 288u 10u "$(OptInstallNote)"
     Pop $0
-    StrCpy $1 26
+    SetCtlColors $0 505050 transparent
+    StrCpy $1 45
+  ${Else}
+    ${NSD_CreateLabel} 0 0 100% 11u "$(OptHasLively)"
+    Pop $0
+    StrCpy $1 18
   ${EndIf}
   ${If} $Screens > 1
-    ${NSD_CreateCheckbox} 0 $1u 100% 12u "$(OptSpan)"
+    ${NSD_CreateCheckbox} 0 $1u 100% 11u "$(OptSpan)"
     Pop $CbSpan
     ${If} $OptSpan == 1
       ${NSD_Check} $CbSpan
     ${EndIf}
-    IntOp $1 $1 + 16
+    IntOp $1 $1 + 11
+    ${NSD_CreateLabel} 12u $1u 288u 10u "$(OptSpanNote)"
+    Pop $0
+    SetCtlColors $0 505050 transparent
+    IntOp $1 $1 + 14
   ${EndIf}
-  ${NSD_CreateCheckbox} 0 $1u 100% 12u "$(OptHide)"
+  ${NSD_CreateCheckbox} 0 $1u 100% 11u "$(OptHide)"
   Pop $CbHide
   ${If} $OptHide == 1
     ${NSD_Check} $CbHide
   ${EndIf}
-  IntOp $1 $1 + 13
-  ${NSD_CreateLabel} 12u $1u 95% 20u "$(OptHideNote)"
+  IntOp $1 $1 + 11
+  ${NSD_CreateLabel} 12u $1u 288u 18u "$(OptHideNote)"
   Pop $0
-  IntOp $1 $1 + 30
-  ${NSD_CreateLabel} 0 $1u 100% 40u "$(OptPrivacy)"
+  SetCtlColors $0 505050 transparent
+  IntOp $1 $1 + 24
+  ${NSD_CreateLabel} 0 $1u 100% 27u "$(OptPrivacy)"
   Pop $0
-  SetCtlColors $0 666666 transparent
+  SetCtlColors $0 505050 transparent
+  Call MusicTimer
   nsDialogs::Show
 FunctionEnd
 
@@ -179,8 +338,9 @@ Function InstallLively
   DetailPrint "$(DLivelyWinget)"
   StrCpy $0 "$LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"
   ${If} ${FileExists} "$0"
-    nsExec::ExecToLog '"$0" install -e --id rocksdanister.LivelyWallpaper --source winget --accept-package-agreements --accept-source-agreements --silent'
-    Pop $1
+    StrCpy $R0 '"$0" install -e --id rocksdanister.LivelyWallpaper --source winget --accept-package-agreements --accept-source-agreements --silent'
+    StrCpy $R1 ""
+    Call RunWait
   ${EndIf}
   Call DetectLively
   ${DoWhile} $Lively == ""
@@ -196,13 +356,22 @@ FunctionEnd
 Section "Chalkboard Wallpaper" SecMain
   SectionIn RO
   SetDetailsPrint both
+  ${If} $UiTest != ""
+    DetailPrint "$(DConfigure)"
+    StrCpy $R0 '"$PLUGINSDIR\ChalkboardHelper.exe" --find-lively'
+    StrCpy $R1 ""
+    Call RunWait
+    StrCpy $Result $UiTest
+    Goto done
+  ${EndIf}
   ${If} $Lively == ""
     Call InstallLively
   ${EndIf}
 
   DetailPrint "$(DStopHelper)"
-  nsExec::Exec '"$PLUGINSDIR\ChalkboardHelper.exe" --quit'
-  Pop $0
+  StrCpy $R0 '"$PLUGINSDIR\ChalkboardHelper.exe" --quit'
+  StrCpy $R1 ""
+  Call RunWait
 
   DetailPrint "$(DCopy)"
   SetOutPath "$INSTDIR"
@@ -246,13 +415,17 @@ Section "Chalkboard Wallpaper" SecMain
   ${If} $OptHide == ${BST_CHECKED}
     StrCpy $1 "$1 --hide-icons"
   ${EndIf}
-  nsExec::ExecToLog '"$INSTDIR\ChalkboardHelper.exe" --configure --utf16 --wallpaper "$INSTDIR\wallpaper"$1'
-  Pop $Result
-  nsExec::ExecToLog '"$INSTDIR\ChalkboardHelper.exe" --check-helper --utf16'
-  Pop $0
-  ${If} $0 != 0
+  StrCpy $R0 '"$INSTDIR\ChalkboardHelper.exe" --configure --out "$PLUGINSDIR\configure.log" --wallpaper "$INSTDIR\wallpaper"$1'
+  StrCpy $R1 "$PLUGINSDIR\configure.log"
+  Call RunWait
+  StrCpy $Result $R2
+  StrCpy $R0 '"$INSTDIR\ChalkboardHelper.exe" --check-helper --out "$PLUGINSDIR\check.log"'
+  StrCpy $R1 "$PLUGINSDIR\check.log"
+  Call RunWait
+  ${If} $R2 != 0
     StrCpy $Result 12
   ${EndIf}
+done:
   ${If} $Result == 0
     StrCpy $FinishText "$(FinishOk)"
   ${ElseIf} $Result == 10

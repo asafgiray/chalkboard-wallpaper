@@ -35,7 +35,7 @@ export function init() {
   });
   document.addEventListener('keydown', e => {
     activity();
-    if (document.activeElement && (document.activeElement.isContentEditable || document.activeElement.tagName === 'INPUT')) return;
+    if (typing()) return;
     // Not: Ctrl+Z bilerek yok. Lively tuşları masaüstüne de iletir; orada Ctrl+Z dosya işlemini geri alır.
     if (e.key === 'Escape') { closeCtx(); releaseTool(); }
   });
@@ -63,7 +63,7 @@ export function init() {
   app.closeTransient = () => {
     if (closeCtx()) return true;
     const ae = document.activeElement;
-    if (ae && (ae.isContentEditable || ae.tagName === 'INPUT')) { ae.blur(); return true; }
+    if (typing()) { ae.blur(); return true; }
     return false;
   };
   app.activity = activity;
@@ -109,6 +109,8 @@ export function releaseTool() {
   app.S.tool = null; closeMenu(); refresh();
   if (had) fab.animate([{transform: 'scale(1)'}, {transform: 'scale(.88)'}, {transform: 'scale(1)'}], {duration: 260});
 }
+// Kullanıcı bir alana yazıyor mu (not, arama, hata bildirimi...)
+const typing = () => { const ae = document.activeElement; return !!ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)); };
 let idleT = 0;
 function activity() {
   clearTimeout(idleT);
@@ -117,8 +119,7 @@ function activity() {
   if (!sec || (!S.tool && panel.hidden)) return;
   idleT = setTimeout(() => {
     if (app.ink.isDrawing() || gesture.active()) { activity(); return; }
-    const ae = document.activeElement;
-    if (ae && (ae.isContentEditable || ae.tagName === 'INPUT')) { activity(); return; }
+    if (typing()) { activity(); return; }
     releaseTool();
   }, sec * 1000);
 }
@@ -130,6 +131,7 @@ function setFocus(on, quiet) {
   refresh();
   app.touch(false);
   if (!quiet) toast(G.focus ? T('Odak modu: tahta gizlendi. Göstermek için göz simgesine dokun.') : T('Tahta yeniden görünüyor.'));
+  if (!quiet && G.focus) app.tips.show('focus');
 }
 
 /* ---------------- Yardımcı yapı taşları ---------------- */
@@ -442,7 +444,7 @@ function buildBoards() {
   const add = textButton(ICONS.plus, T('Yeni tahta'), async () => {
     const r = await B.create();
     if (r.error === 'limit') { toast(T('En fazla {n} tahta olabilir. Yenisi için önce birini sil.', {n: B.limit})); return; }
-    if (r.ok) { renaming = r.id; refresh(); }
+    if (r.ok) { renaming = r.id; refresh(); app.tips.show('boards'); }
   }, 'wide');
   if (full) add.disabled = true;
   sub.append(add, hint(full ? T('En fazla {n} tahta olabilir. Yenisi için önce birini sil.', {n: B.limit})
@@ -498,6 +500,10 @@ function buildSettings() {
   adv.append(title(T('Ekranlar')));
   adv.append(seg([['1', T('Tek ekranda hepsini sığdır')], ['0', T('Kırpma, 1:1')]], st.fit ? '1' : '0', v => { st.fit = v === '1'; app.layout(); app.touch(false); refresh(); }));
   adv.append(seg([['left', T('Menü solda')], ['right', T('Menü sağda')]], st.menuSide, v => { st.menuSide = v; app.touch(false); refresh(); }));
+  // İpuçları
+  adv.append(title(T('Özellik ipuçları')));
+  adv.append(h('div', {class: 'tips-seg'}, seg([['1', T('Açık')], ['0', T('Kapalı')]], st.tips.off ? '0' : '1', v => { app.tips.setOn(v === '1'); refresh(); })));
+  adv.append(hint(T('Bir özelliği ilk kez kullandığında ne işe yaradığı kısaca anlatılır.')));
   // Klavye
   adv.append(title(T('Çift harf düzeltmesi')));
   adv.append(seg([['auto', T('Otomatik')], ['on', T('Açık')], ['off', T('Kapalı')]], st.dupFix, v => { st.dupFix = v; app.touch(false); refresh(); }));

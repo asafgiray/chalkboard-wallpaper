@@ -137,7 +137,7 @@ function renderFrame(it) {
   head.append(h('button', {class: 'g-fold', title: it.folded ? T('Aç') : T('Katla'), 'aria-label': it.folded ? T('Aç') : T('Katla'), html: it.folded ? ICONS.unfold : ICONS.fold}));
   const img = h('img', {class: 'g-frame', alt: '', draggable: 'false'});
   const body = h('div', {class: 'body', style: {width: r.w + 'px', height: r.h + 'px'}}, img, head);
-  if (it.type === 'desk' && !it.folded) { const g = deskGrid(it); body.append(g, deskBar(g)); }
+  if (it.type === 'desk' && !it.folded) { const g = deskGrid(it); body.append(g, deskBar(g), deskNav(g)); }
   if (!it.folded) body.append(h('div', {class: 'g-grip', title: T('Boyutlandır')}),
     ...['n', 's', 'e', 'w', 'ne', 'nw', 'sw'].map(d => h('div', {class: 'rz rz-' + d, 'data-rz': d, 'aria-hidden': 'true'})));
   const el = h('div', {class: 'item frame ' + it.type + (it.folded ? ' folded' : '')}, body);
@@ -228,14 +228,14 @@ export function bindFrame(el, it) {
   });
   if (fold) fold.addEventListener('click', e => e.preventDefault());
   const startResize = (e, d, handle) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || it.locked) return;           // sabitlenmiş alan boyutlandırılmaz (notlar gibi)
     e.preventDefault(); e.stopPropagation();
     if (gesture.interceptStale()) return;
     app.ui.closeCtx();
     try { handle.setPointerCapture(e.pointerId); } catch (_) {}
     const body = el.querySelector('.body'), s = app.view.s, sx = e.clientX, sy = e.clientY;
     const r0 = frameRect(it), x0 = it.x, y0 = it.y, before = app.history.snap();
-    const minW = it.type === 'desk' ? cell(it).w + 24 : 180, minH = it.type === 'desk' ? HEAD + 8 + cell(it).h + 12 : 120;
+    const minW = it.type === 'desk' ? cell(it).w + 40 : 180, minH = it.type === 'desk' ? HEAD + 8 + cell(it).h + 12 : 120;
     el.classList.add('resizing');
     const move = ev => {
       const dx = (ev.clientX - sx) / s, dy = (ev.clientY - sy) / s;
@@ -249,7 +249,7 @@ export function bindFrame(el, it) {
       app.items.place(it);
       const r = frameRect(it);
       body.style.width = r.w + 'px'; body.style.height = r.h + 'px';
-      if (it.type === 'desk') { const g = body.querySelector('.d-grid'); if (g) { g.style.gridTemplateColumns = `repeat(${deskSize(it).cols}, ${cell(it).w}px)`; g.style.maxHeight = (r.h - HEAD - 20) + 'px'; syncBar(g); } }
+      if (it.type === 'desk') { const g = body.querySelector('.d-grid'); if (g) { g.style.gridTemplateColumns = `repeat(${deskSize(it).cols}, ${cell(it).w}px)`; g.dataset.full = r.h - HEAD - 20; syncBar(g); } }
     };
     const up = () => {
       gesture.clearIf('resize'); el.classList.remove('resizing');
@@ -259,7 +259,7 @@ export function bindFrame(el, it) {
     gesture.begin('resize', up, up);
     window.addEventListener('pointermove', move, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
   };
-  if (grip) grip.addEventListener('pointerdown', e => startResize(e, it.type === 'desk' ? 'se' : 'se', grip));
+  if (grip) grip.addEventListener('pointerdown', e => startResize(e, 'se', grip));
   for (const hd of el.querySelectorAll('.rz')) hd.addEventListener('pointerdown', e => startResize(e, hd.dataset.rz, hd));
 }
 export function toggleFold(it) {
@@ -336,12 +336,43 @@ function sorted(it) {
 const deskScroll = new Map();
 function syncBar(grid) {
   const bar = grid.parentElement && grid.parentElement.querySelector(':scope > .d-bar'); if (!bar) return;
+  const nav = grid.parentElement.querySelector(':scope > .d-nav'), full = +grid.dataset.full || 0;
+  // Sığmıyorsa altta ▲ ▼ şeridine yer açılır
+  if (full) { const over = grid.scrollHeight > full + 2; grid.style.maxHeight = (over ? full - NAV_H : full) + 'px'; }
   const th = bar.firstChild, need = grid.scrollHeight > grid.clientHeight + 2;
-  bar.hidden = !need; if (!need) return;
+  bar.hidden = !need; if (nav) nav.hidden = !need; if (!need) return;
+  if (nav) {
+    nav.style.top = grid.offsetTop + grid.clientHeight + 4 + 'px';
+    nav.firstChild.classList.toggle('end', grid.scrollTop <= 0);
+    nav.lastChild.classList.toggle('end', grid.scrollTop >= grid.scrollHeight - grid.clientHeight - 1);
+  }
   bar.style.top = grid.offsetTop + 'px'; bar.style.height = grid.clientHeight + 'px';
   const h = Math.max(28, grid.clientHeight * grid.clientHeight / grid.scrollHeight);
   th.style.height = h + 'px';
   th.style.transform = `translateY(${(grid.clientHeight - h) * grid.scrollTop / (grid.scrollHeight - grid.clientHeight)}px)`;
+}
+// Tekerlek yerine: Lively fare tekerleğini duvar kâğıdına hiç iletmez (kendi kodunda kapalı). Alanın
+// altındaki ▲ ▼ şeridinin üstünde durunca liste kendiliğinden kayar; tıklayınca bir sayfa ilerler.
+const NAV_H = 30;
+function deskNav(grid) {
+  const btn = (dir, icon, label) => {
+    let raf = 0, last = 0, t0 = 0, wait = 0;
+    const stop = () => { clearTimeout(wait); cancelAnimationFrame(raf); wait = raf = 0; };
+    const step = now => {
+      if (!grid.isConnected) { stop(); return; }
+      const dt = Math.min(50, now - last), v = 260 + Math.min(1, (now - t0) / 1800) * 900; last = now;   // giderek hızlanır
+      const before = grid.scrollTop; grid.scrollTop = before + dir * v * dt / 1000;
+      if (grid.scrollTop === before && dt > 0) { stop(); return; }                                      // sona geldi
+      raf = requestAnimationFrame(step);
+    };
+    const b = h('button', {class: 'd-nb', title: label, 'aria-label': label, html: icon});
+    b.addEventListener('pointerenter', () => { stop(); wait = setTimeout(() => { t0 = last = performance.now(); raf = requestAnimationFrame(step); }, 220); });
+    b.addEventListener('pointerleave', stop);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); stop(); });
+    b.addEventListener('click', () => grid.scrollBy({top: dir * grid.clientHeight * 0.85, behavior: 'smooth'}));
+    return b;
+  };
+  return h('div', {class: 'd-nav', hidden: true}, btn(-1, ICONS.unfold, T('Yukarı kaydır')), btn(1, ICONS.fold, T('Aşağı kaydır')));
 }
 function deskBar(grid) {
   const th = h('div', {class: 'd-thumb'}), bar = h('div', {class: 'd-bar', hidden: true}, th);
@@ -349,7 +380,7 @@ function deskBar(grid) {
   bar.addEventListener('pointerdown', e => {
     e.stopPropagation(); e.preventDefault();
     if (busy || e.button !== 0) return;
-    const r = bar.getBoundingClientRect(), tr = th.getBoundingClientRect();
+    const r = bar.getBoundingClientRect();
     const range = () => Math.max(1, bar.clientHeight - th.offsetHeight), maxS = () => grid.scrollHeight - grid.clientHeight;
     if (e.target !== th) grid.scrollTop = (e.clientY - r.top - th.offsetHeight / 2) / range() * maxS();   // çubuğa tıklayınca oraya atla
     const sy = e.clientY, s0 = grid.scrollTop; busy = true; bar.classList.add('on');
@@ -363,7 +394,7 @@ function deskBar(grid) {
 function deskGrid(it) {
   const {cols} = deskSize(it), c = cell(it), fst = it.dfs || 'chalk';
   const sz = deskSize(it);
-  const grid = h('div', {class: 'd-grid', style: {gridTemplateColumns: `repeat(${cols}, ${c.w}px)`, maxHeight: (sz.h - HEAD - 20) + 'px'},
+  const grid = h('div', {class: 'd-grid', style: {gridTemplateColumns: `repeat(${cols}, ${c.w}px)`, maxHeight: (sz.h - HEAD - 20) + 'px'}, dataset: {full: sz.h - HEAD - 20},
     vars: {'--cw': c.w + 'px', '--ch': c.h + 'px', '--ic': c.i + 'px'}});
   dragScroll(grid);                                  // fareyle tutup kaydırma (tekerlek de çalışır)
   grid.addEventListener('scroll', () => { deskScroll.set(it.id, grid.scrollTop); syncBar(grid); }, {passive: true});

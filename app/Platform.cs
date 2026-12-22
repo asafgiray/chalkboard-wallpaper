@@ -172,7 +172,11 @@ namespace Chalkboard
             var map = new Dictionary<string, string> { { "folder", "CHALKBOARD_TEST_PICK_FOLDER" }, { "media", "CHALKBOARD_TEST_PICK_MEDIA" }, { "backup", "CHALKBOARD_TEST_PICK_BACKUP" },
                                                         { "file", "CHALKBOARD_TEST_PICK_FILE" }, { "image", "CHALKBOARD_TEST_PICK_IMAGE" } };
             string t;
-            if (map.TryGetValue(kind, out t) && Env(t) != null) return Env(t);
+            if (map.TryGetValue(kind, out t) && Env(t) != null)
+            {
+                int ms; if (int.TryParse(Env("CHALKBOARD_TEST_PICK_DELAY") ?? "", out ms)) Thread.Sleep(ms);
+                return Env(t);
+            }
             // Windows'un seçme pencereleri tek daireli (STA) iş parçacığı ister
             string result = null; Exception err = null;
             var th = new Thread(() => { try { result = FormsPicker(kind); } catch (Exception e) { err = e; } });

@@ -9,3 +9,4 @@
 *.cs text eol=crlf
 *.nsi text eol=crlf
 *.nsh text eol=crlf
+*.wav binary

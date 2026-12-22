@@ -35,7 +35,7 @@ def inputs_hash():
     srcs = files(ROOT / "app") + files(ROOT / "installer") + files(ROOT / "wallpaper") + [ROOT / "LICENSE"]
     for p in srcs:
         data = p.read_bytes()
-        if p.suffix.lower() not in {".ico", ".bmp", ".png", ".gif", ".jpg", ".webp", ".woff2"}:
+        if p.suffix.lower() not in {".ico", ".bmp", ".png", ".gif", ".jpg", ".webp", ".woff2", ".wav"}:
             data = data.replace(b"\r\n", b"\n")
         h.update(p.relative_to(ROOT).as_posix().encode() + b"\0" + hashlib.sha256(data).digest())
     return h.hexdigest()

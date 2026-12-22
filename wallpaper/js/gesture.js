@@ -17,11 +17,13 @@ export function active() { return g; }
 // notun ya da emojinin üstünden geçerken). Bu, yarım kalmış bir hareket değildir: düğme basılı
 // olduğu sürece hareket sürer ve bu sahte basış yok sayılır. (Eskiden sürükleme iptal olup öğe eski
 // yerine dönüyordu.)
-let lastButtons = 0, lastMoveT = 0;
+// Not: Lively sürükleme sırasındaki hareketleri "sol tuş basılı" bilgisi olmadan (MK 0x20) gönderir; bu
+// yüzden hareketin başlamasından hemen sonra gelen kopya basış, tuş bilgisine bakılmadan yok sayılır.
+let lastButtons = 0, lastMoveT = 0, startT = 0;
 const track = e => { lastButtons = e.buttons; lastMoveT = performance.now(); };
 // yalnız bir hareket sürerken dinlenir (boşta fare hareketleri hiçbir iş yaptırmasın)
 function set(v) {
-  if (v && !g) { lastButtons = 1; lastMoveT = performance.now(); addEventListener('pointermove', track, {capture: true, passive: true}); }
+  if (v && !g) { startT = performance.now(); lastButtons = 1; lastMoveT = performance.now(); addEventListener('pointermove', track, {capture: true, passive: true}); }
   else if (!v && g) removeEventListener('pointermove', track, {capture: true});
   g = v;
 }
@@ -30,6 +32,7 @@ function set(v) {
 // basış sahteydi ve yok sayıldı).
 export function interceptStale() {
   if (!g) return false;
+  if (performance.now() - startT < 120) return true;
   if ((lastButtons & 1) && performance.now() - lastMoveT < 400) return true;
   const x = g; set(null);
   (x.cancel || x.finish)();

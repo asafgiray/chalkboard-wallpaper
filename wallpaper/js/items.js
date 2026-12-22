@@ -238,7 +238,7 @@ function renderNote(n0) {
     f.addEventListener('keydown', ev => {
       ev.stopPropagation();
       if (ev.key === 'Escape') { f.blur(); return; }
-      if (key === 'title' && ev.key === 'Enter') { ev.preventDefault(); startEdit(els.get(n.id), n.kind === 'list' ? 'row:0' : 'text'); return; }
+      if (key === 'title' && ev.key === 'Enter') { ev.preventDefault(); if (dropKey(ev, 'insertParagraph')) return; startEdit(els.get(n.id), n.kind === 'list' ? 'row:0' : 'text'); return; }
       if (key === 'row') rowKeys(ev, n, idx, f);
     });
   }
@@ -412,6 +412,7 @@ function rowKeys(ev, n, i, f) {
   const refocus = (row, pos) => { const el = rerender(n); startEdit(el, 'row:' + row, pos); };
   if (ev.key === 'Enter') {
     ev.preventDefault();
+    if (dropKey(ev, 'insertParagraph')) return;               // Lively'nin çift gönderdiği Enter: tek madde
     if (list.length >= LIMITS.listItems) { app.ui.toast(T('Bir listede en fazla {n} madde olabilir.', {n: LIMITS.listItems})); return; }
     list[i].t = text.slice(0, off);
     list.splice(i + 1, 0, {t: text.slice(off), d: false});
@@ -419,6 +420,7 @@ function rowKeys(ev, n, i, f) {
   } else if (ev.key === 'Backspace' && off === 0 && !getSelection().toString()) {
     if (i === 0) { if (!text && list.length > 1) { ev.preventDefault(); list.splice(0, 1); app.touch(); refocus(0, 'start'); } return; }
     ev.preventDefault();
+    if (dropKey(ev, 'deleteContentBackward')) return;
     const prev = list[i - 1], at = prev.t.length;
     prev.t = (prev.t + text).slice(0, LIMITS.listText);
     list.splice(i, 1);
@@ -553,6 +555,7 @@ export function addNote(p) {
   pop(el);
   startEdit(el, 'title');
   app.touch();
+  app.tips.show(n.kind === 'list' ? 'list' : 'note', n.id);
 }
 export function addSticker(p) {
   if (full()) return;
@@ -564,6 +567,7 @@ export function addSticker(p) {
   app.ui.countEmoji(e);
   pop(render(st));
   app.touch();
+  app.tips.show('sticker', st.id);
 }
 export function addFolder(fid, name) {
   if (full()) return null;
@@ -576,6 +580,7 @@ export function addFolder(fid, name) {
   hist().commit(b);
   pop(render(f));
   app.touch();
+  app.tips.show('folder', f.id);
   return f;
 }
 function addAt(it, p) {
@@ -594,6 +599,7 @@ function addAt(it, p) {
   if (!W.FRAME_TYPES.has(it.type)) pop(el);
   computeHidden();
   app.touch();
+  app.tips.show(it.type, it.id);
   return it;
 }
 // Ortaya yakın, başka öğelerle çakışmayan bir yer (bulamazsa tam orta)

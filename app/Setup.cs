@@ -18,6 +18,22 @@ namespace Chalkboard
 {
     class LivelyInfo { public string Kind, Exe, Data; }
 
+    // Her satırı UTF-16 olarak dosyaya ekler ve dosyayı hemen bırakır: kurulum penceresi aynı anda okuyabilir
+    class LogWriter : TextWriter
+    {
+        readonly string path;
+        public LogWriter(string p) { path = p; }
+        public override Encoding Encoding { get { return new UnicodeEncoding(false, false); } }
+        public override void WriteLine(string line)
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                try { File.AppendAllText(path, line + "\r\n", new UnicodeEncoding(false, false)); return; }
+                catch (IOException) { Thread.Sleep(20); }
+            }
+        }
+    }
+
     static class Setup
     {
         static bool Test { get { return Environment.GetEnvironmentVariable("CHALKBOARD_SETUP_TEST") != null; } }
@@ -34,7 +50,9 @@ namespace Chalkboard
 
         public static int Main2(string[] args)
         {
-            if (args.Contains("--utf16"))
+            string outFile = Arg(args, "--out");
+            if (outFile != null) Out = new LogWriter(outFile);          // kurulum penceresi bu dosyayı canlı okur
+            else if (args.Contains("--utf16"))
             {
                 // Kurulum penceresi çıktıyı UTF-16 olarak okur (Türkçe harfler bozulmasın)
                 var w = new StreamWriter(Console.OpenStandardOutput(), new UnicodeEncoding(false, false));   // BOM yok: kurulum penceresi UTF-16'yı kendisi tanır

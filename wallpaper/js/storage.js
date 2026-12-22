@@ -201,12 +201,14 @@ async function pushHelperNow() {
 const pushHelper = debounce(pushHelperNow, 3000);
 
 const sendSnapshot = debounce(async () => {
-  if (!H.ok || !H.paired || app.paused) return;
+  if (!H.ok || !H.paired) return;                    // duraklatılmışken de gönderilir: tahtayı değiştirip hemen pencere açınca kilit ekranı eski kalmasın
   try {
     const jpg = await app.composite.render();
     await post('/snapshot', jpg, 15000);
   } catch (_) { lost(); }
 }, 3000);
+
+const snapshotNow = () => { sendSnapshot(); return sendSnapshot.flush(); };   // tahta değişti: bekleme yok
 
 export async function flush() {
   await Promise.all([saveLocal.flush(), pushHelper.flush()]);
@@ -234,6 +236,11 @@ async function applyBoard(meta, inkSrc, id) {
   app.history && app.history.clear();
   app.bg.ensureGif();
   app.ui && app.ui.refresh();
+}
+// Bu bilgisayardaki en yeni kopya: tarayıcı deposu ya da (depoya yazılamıyorsa) bellek
+async function readLocal(id) {
+  const l = await idbGet('board:' + id), m = mem.get(id);
+  return m && (!l || !l.meta || (m.meta.updated || 0) >= (l.meta.updated || 0)) ? m : l;
 }
 // Bir tahtanın en yeni kopyası (yerel ya da yardımcı)
 async function readBest(id) {
@@ -313,7 +320,7 @@ async function pushAll() {
     const r = remote && remote.boards.find(x => x.id === b.id);
     if (b.id === app.S.id) continue;                 // etkin tahta aşağıda gönderilir
     if (r && r.updated >= b.updated) continue;
-    const rec = await idbGet('board:' + b.id);
+    const rec = await readLocal(b.id);
     if (rec && rec.meta) { try { await pushBoard(rec.meta, rec.ink instanceof Blob ? rec.ink : null); } catch (_) { lost(); return; } }
   }
   await pushHelperNow();
@@ -455,7 +462,7 @@ export const boards = {
       }
       wantBoard = null;
       await saveLocal.flush();                 // etkin tahta hemen kaydedilsin (yeniden açılışta doğru tahta gelsin)
-      sendSnapshot(); sendSnapshot.flush();    // kilit ekranı da hemen yeni tahtayı göstersin (3 sn beklemeden)
+      snapshotNow();                           // kilit ekranı da hemen yeni tahtayı göstersin (3 sn beklemeden)
       app.ui && app.ui.refresh();
       return {ok: true};
     });
@@ -475,6 +482,7 @@ export const boards = {
       pushedInk.delete(id);
       touch(false);
       await saveLocal.flush();
+      snapshotNow();
       return {ok: true, id};
     });
   },
@@ -499,7 +507,7 @@ export const boards = {
       mem.delete(id);
       await idb.del('board:' + id).catch(() => {});
       if (v4() && H.synced) { try { await postJSON(`/board/${id}/delete`, {}); } catch (_) { lost(); } }
-      if (app.S.id === id) { IX.active = IX.boards[Math.max(0, pos - 1)].id; await loadActive(); }
+      if (app.S.id === id) { IX.active = IX.boards[Math.max(0, pos - 1)].id; await loadActive(); snapshotNow(); }
       touchIndex();
       return {ok: true, undo: () => boards.restore(e, copy, pos)};
     });
@@ -515,6 +523,7 @@ export const boards = {
       IX.active = e.id;
       await loadActive();
       touchIndex();
+      snapshotNow();
       return {ok: true};
     });
   }
@@ -540,7 +549,7 @@ async function buildBackupLocally() {
   const out = {format: 'chalkboard-backup', version: 1, app: APP_VERSION, created: new Date().toISOString(), index: serializeIndex(IX), boards: []};
   const imgIds = new Set();
   for (const b of IX.boards) {
-    let rec = b.id === app.S.id ? {meta: serializeBoard(app.S), ink: await app.ink.getBlob()} : await idbGet('board:' + b.id);
+    let rec = b.id === app.S.id ? {meta: serializeBoard(app.S), ink: await app.ink.getBlob()} : await readLocal(b.id);
     if (!rec || !rec.meta) continue;
     for (const it of (rec.meta.items || [])) if (it && it.type === 'image' && /^[a-f0-9]{16}$/.test(it.src || '')) imgIds.add(it.src);
     out.boards.push({id: b.id, state: rec.meta, ink: rec.ink instanceof Blob ? await toBase64(rec.ink) : ''});

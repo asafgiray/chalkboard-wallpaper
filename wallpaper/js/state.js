@@ -38,7 +38,8 @@ export function defaultSettings() {
     idle: 45,                // araç bu kadar saniye kullanılmazsa bırakılır (0: kapalı)
     autoBackup: true,        // haftalık otomatik yedek (yardımcı program)
     focus: false,            // odak modu: tahtadaki her şey gizli
-    tour: false              // ilk açılış rehberi görüldü mü
+    tour: false,             // ilk açılış rehberi görüldü mü
+    tips: {seen: {}}         // özellik ipuçları: hangileri gösterildi, kapalı mı (off)
   };
 }
 
@@ -72,6 +73,10 @@ export function cleanSettings(st) {
   s.autoBackup = st.autoBackup !== false;
   s.focus = st.focus === true;
   s.tour = st.tour === true;
+  if (st.tips && typeof st.tips === 'object') {
+    if (st.tips.off === true) s.tips.off = true;
+    if (st.tips.seen && typeof st.tips.seen === 'object') for (const k of Object.keys(st.tips.seen).slice(0, 60)) if (/^[a-z]{2,12}$/.test(k) && st.tips.seen[k] === true) s.tips.seen[k] = true;
+  }
   return s;
 }
 
