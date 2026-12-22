@@ -28,6 +28,13 @@ for f, res, args in [("SendMessageW", C.c_ssize_t, [H, C.c_uint, C.c_size_t, C.c
 for f, res, args in [("CreateCompatibleDC", H, [H]), ("CreateCompatibleBitmap", H, [H, C.c_int, C.c_int]), ("SelectObject", H, [H, H]), ("DeleteObject", W.BOOL, [H]), ("DeleteDC", W.BOOL, [H]),
                      ("GetDIBits", C.c_int, [H, H, C.c_uint, C.c_uint, H, H, C.c_uint])]:
     fn = getattr(g, f); fn.restype = res; fn.argtypes = args
+# Kurulumun yazı tipi (Segoe UI). Tanıtıcısı başka sürece ait olduğundan doğrudan kullanılamaz; aynısı burada açılır
+g.CreateFontW.restype = H; g.CreateFontW.argtypes = [C.c_int] * 5 + [W.DWORD] * 8 + [W.LPCWSTR]
+g.GetDeviceCaps.argtypes = [H, C.c_int]
+DPI = g.GetDeviceCaps(u.GetDC(None), 88); _fonts = {}
+def FONT(pt, bold):
+    if (pt, bold) not in _fonts: _fonts[pt, bold] = g.CreateFontW(-round(pt * DPI / 72), 0, 0, 0, 700 if bold else 400, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe UI")
+    return _fonts[pt, bold]
 results = []
 def ok(name, cond, info=""):
     results.append(bool(cond)); print(("PASS " if cond else "FAIL ") + name + (f"  | {info}" if info and not cond else ""), flush=True)
@@ -53,23 +60,26 @@ def shot(h, name):
 
 def problems(win):
     """Görünen her yazı kutusuna sığıyor mu, denetimler çakışıyor mu"""
-    bad, boxes = [], []
+    bad, boxes, pictured = [], [], False
     for c in children(win):
         if not u.IsWindowVisible(c): continue
         k, t, r = cls(c), ctext(c), rect(c); w, h = r[2] - r[0], r[3] - r[1]
         style = u.GetWindowLongW(c, -16)
-        if k == "Static" and (style & 0x1F) == 0xE and u.GetParent(c) != win: boxes.append(("[resim]", r)); continue    # yazı resmin altında kalmasın
+        if k == "Static" and (style & 0x1F) == 0xE and u.GetParent(c) != win: boxes.append(("[resim]", r)); pictured = True; continue    # yazı resmin altında kalmasın
         if k == "Static" and (style & 0x1F) not in (0, 1, 2): continue         # resim, çizgi
         if k not in ("Static", "Button") or not t.strip(): continue
         btn = k == "Button"; kind = style & 0xF; push = btn and (kind in (0, 1) or style & 0x1000)
         pad = 0 if not btn else 10 if push else 20
-        dc = u.GetDC(c); font = u.SendMessageW(c, 0x31, 0, 0); old = g.SelectObject(dc, font) if font else None
+        dc = u.GetDC(c)
+        big = k == "Static" and u.GetParent(c) != win and not any(n != "[resim]" for n, _ in boxes if n.startswith("*"))   # karşılama/bitiş başlığı: 12 punto kalın
+        big = big and pictured
+        font = FONT(12 if big else 9, big or u.GetDlgCtrlID(c) == 1037); old = g.SelectObject(dc, font)
         m = W.RECT(0, 0, max(1, w - pad), 0); u.DrawTextW(dc, t, -1, C.byref(m), 0x400 | (0x20 if btn else 0x10))
-        if old: g.SelectObject(dc, old)
+        g.SelectObject(dc, old)
         u.ReleaseDC(c, dc)
         if m.bottom > h + 1 or m.right > w - pad + 1: bad.append(f"sığmıyor: '{t[:50]}' gereken {m.right}x{m.bottom}, kutu {w - pad}x{h}")
         cid = u.GetDlgCtrlID(c)
-        if cid not in (1256, 1028): boxes.append((t[:30], (r[0], r[1], r[0] + min(w, m.right + pad), r[1] + min(h, m.bottom))))
+        if cid not in (1256, 1028): boxes.append((("*" if big else "") + t[:30], (r[0], r[1], r[0] + min(w, m.right + pad), r[1] + min(h, m.bottom))))
     for i, (a, p) in enumerate(boxes):
         for b, q in boxes[i + 1:]:
             if min(p[2], q[2]) - max(p[0], q[0]) > 1 and min(p[3], q[3]) - max(p[1], q[1]) > 1: bad.append(f"üst üste: '{a}' / '{b}'")
@@ -96,6 +106,10 @@ def nextpage(win):
         n = inner(win)
         if n and n != old: time.sleep(0.5); return True
     return False
+
+dc0 = u.GetDC(None); g.SelectObject(dc0, FONT(9, False)); m0 = W.RECT(0, 0, 273, 0)
+u.DrawTextW(dc0, "Kilit ekranında da göster (Windows ayarında Resim seçin)", -1, C.byref(m0), 0x420)
+ok("U0 ölçüm eski kesik yazıyı yakalıyor (deneme12'deki kutu)", m0.right > 253, m0.right)
 
 for lang, code in (("tr", 1055), ("en", 1033)):
     for res in (0, 10, 11, 12, 1):
