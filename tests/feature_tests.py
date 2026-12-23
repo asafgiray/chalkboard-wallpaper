@@ -748,6 +748,34 @@ async def main():
             ok("15.5 seçilen takvim tasarımı saklanıyor", await S(pg, "S.items.find(i=>i.id==='caldesign001').cs") == "week")
             await pg.evaluate(f"__chalkboard.store.boards.switchTo('{first}')"); await pg.wait_for_timeout(500)
 
+            # ===================== 16. Kilit ekranı resmi ekrandakiyle aynı =====================
+            await pg.evaluate("__chalkboard.store.boards.create()"); await pg.wait_for_timeout(500); await pg.keyboard.press("Escape")
+            await add(pg, "add-desk"); await pg.wait_for_timeout(1500); await pg.keyboard.press("Escape")
+            await pg.evaluate("""(()=>{const A=__chalkboard,d=A.S.items.find(i=>i.type==='desk');d.x=60;d.y=120;d.w=520;d.dh=460;A.items.rerender(d);A.items.place(d);
+              A.S.items.push({id:'locknote0001',type:'note',x:900,y:150,z:++A.S.zTop,rot:0,size:'m',color:'#fff27a',nw:150,nh:120,title:'Çok uzun başlıklı küçük bir not',text:''},
+                {id:'lockgroup001',type:'group',x:900,y:450,w:300,h:180,z:++A.S.zTop,rot:0,title:'Çerçeveye sığmayacak kadar uzun bir başlık'});A.items.sync()})()""")
+            await pg.wait_for_timeout(500)
+            # Resme yazılan her metni konumuyla topla
+            LOCK = """()=>{const P=CanvasRenderingContext2D.prototype,f=P.fillText,out=[];P.fillText=function(t,x,y){const m=this.getTransform(),w=this.measureText(t).width,x0=this.textAlign==='center'?x-w/2:x;const s=innerWidth/this.canvas.width;out.push([t,(m.a*x0+m.c*y+m.e)*s,(m.d*y+m.f)*s,w]);return f.apply(this,arguments)};
+              try{__chalkboard.composite.renderCanvas()}finally{P.fillText=f}
+              const r=document.querySelector('.item.desk .body').getBoundingClientRect(),g=document.querySelector('.item.desk .d-grid').getBoundingClientRect();
+              const seen=[...document.querySelectorAll('.item.desk .d-ico')].filter(e=>{const q=e.getBoundingClientRect();return q.top>=g.top-60&&q.bottom<=g.bottom+60}).map(e=>e.querySelector('.d-name').textContent);
+              return {out,r:[r.left,r.top,r.right,r.bottom],seen,all:[...document.querySelectorAll('.item.desk .d-name')].map(e=>e.textContent)}}"""
+            lk = []
+            for sc in (0, 260, 99999):
+                await pg.evaluate("v=>{document.querySelector('.item.desk .d-grid').scrollTop=v}", sc); await pg.wait_for_timeout(120)
+                d = await pg.evaluate(LOCK); names = [o for o in d["out"] if o[0] in d["all"]]
+                lk.append((sc, len(names), len(d["all"]), all(d["r"][0] <= o[1] and o[1] + o[3] <= d["r"][2] + 1 and d["r"][1] + 40 < o[2] < d["r"][3] - 10 for o in names), all(o[0] in d["seen"] for o in names)))
+            ok("16.1 kilit ekranında masaüstü alanı çerçeveden taşmıyor ve ekranda kaydırılmış olan dosyaları gösteriyor", all(4 <= n < tot and fit and same for _, n, tot, fit, same in lk), lk)
+            tx = {o[0]: o for o in d["out"]}; nt = [o for o in d["out"] if o[0].startswith("Çok uzun")]; gt = [o for o in d["out"] if o[0].startswith("Çerçeveye")]
+            ok("16.2 kilit ekranında uzun not ve çerçeve başlıkları tek satırda '…' ile kısalıyor", len(nt) == 1 and nt[0][0].endswith("…") and nt[0][1] + nt[0][3] <= 1050 and len(gt) == 1 and gt[0][0].endswith("…") and gt[0][1] + gt[0][3] <= 1200 and not any(o[0].startswith("küçük") for o in d["out"]), (nt, gt))
+            await pg.wait_for_timeout(3600)
+            await pg.evaluate("(()=>{window.__sn=0;const f=window.fetch;window.fetch=function(u){if(String(u).includes('/snapshot'))__sn++;return f.apply(this,arguments)}})()")
+            await pg.evaluate("document.querySelector('.item.desk .d-grid').scrollTop=0"); await pg.wait_for_timeout(4200); s1 = await pg.evaluate("__sn")
+            await pg.evaluate("(()=>{const A=__chalkboard;A.items.rerender(A.S.items.find(i=>i.type==='desk'))})()"); await pg.wait_for_timeout(4200); s2 = await pg.evaluate("__sn")
+            ok("16.3 alan kaydırılınca kilit ekranı resmi bir kez yenileniyor; kaydırma yokken boşuna yenilenmiyor", s1 == 1 and s2 == 1, (s1, s2))
+            await pg.evaluate(f"__chalkboard.store.boards.switchTo('{first}')"); await pg.wait_for_timeout(500)
+
             # ===================== 10. Rehber, yardım, hata bildirimi =====================
             for lang, first in (("tr", "Hoş geldin! 👋"), ("en", "Welcome! 👋")):
                 await pg.evaluate(f"(()=>{{const A=__chalkboard;A.S.settings.lang='{lang}';A.S.settings.tour=false;A.applySettings();A.help.startTour()}})()"); await pg.wait_for_timeout(300)

@@ -10,7 +10,7 @@ import {drawFolderIcon} from './folders.js';
 
 const MAX_W = 3840, MAX_H = 2160;
 
-export function init() { app.composite = {render, renderCanvas, exportPNG}; }
+export function init() { app.composite = {render, renderCanvas, exportPNG, deskWindow}; }
 
 // Tahtanın içeriği (mürekkep, oklar, öğeler) dünya koordinatında.
 // lock: kilit ekranı (saat gösterilmez: resim sabittir, saat eskir; Windows kendi saatini zaten gösterir)
@@ -151,6 +151,12 @@ function drawRich(x, box, blocks, body, w, h) {
 }
 
 /* ---------------- 4.2 öğeleri ---------------- */
+// Ekranda "…" ile kısaltılan tek satırlık başlıklar resimde de kısalır (taşmaz)
+function fit(x, text, max) {
+  if (x.measureText(text).width <= max + 0.5) return text;
+  const ch = [...text]; while (ch.length && x.measureText(ch.join('').trimEnd() + '…').width > max) ch.pop();
+  return ch.join('').trimEnd() + '…';
+}
 function textAt(x, elm, body, w, h, text, align = 'left') {
   if (!elm || !text) return;
   const cs = getComputedStyle(elm), fs = parseFloat(cs.fontSize), o = offsetIn(elm, body);
@@ -159,16 +165,32 @@ function textAt(x, elm, body, w, h, text, align = 'left') {
   const ax = align === 'center' ? o.x + elm.offsetWidth / 2 : o.x;
   if (cs.textTransform === 'uppercase') text = text.toLocaleUpperCase(document.documentElement.lang === 'tr' ? 'tr' : 'en');
   if (cs.letterSpacing && cs.letterSpacing !== 'normal') try { x.letterSpacing = cs.letterSpacing; } catch (_) {}
+  if (cs.textOverflow === 'ellipsis') text = fit(x, text, elm.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
   x.fillText(text, -w / 2 + ax, -h / 2 + o.y + elm.offsetHeight / 2);
   try { x.letterSpacing = '0px'; } catch (_) {}
   x.textAlign = 'left';
+}
+// Kaydırılan masaüstü alanında resme girecek satırlar: ekranda görünen yerden başlayan, yalnız tam sığan satırlar
+export function deskWindow(grid) {
+  const ic = grid && grid.querySelector('.d-ico'); if (!ic) return null;
+  const ch = ic.offsetHeight + (parseFloat(getComputedStyle(grid).rowGap) || 0), rows = Math.round(grid.scrollHeight / ch);
+  const vis = Math.max(1, Math.floor((grid.clientHeight + 2) / ch));
+  return {ch, vis, from: Math.max(0, Math.min(rows - vis, Math.round(grid.scrollTop / ch)))};
 }
 function drawFrame(x, body, it, w, h) {
   const img = body.querySelector('.g-frame');
   if (img && img.complete && img.naturalWidth) x.drawImage(img, -w / 2, -h / 2, w, h);
   const t = body.querySelector('.g-title'); if (t) textAt(x, t, body, w, h, t.textContent);
+  const grid = body.querySelector('.d-grid'), win = deskWindow(grid), top = grid ? offsetIn(grid, body).y : 0;
   for (const c of body.querySelectorAll('.d-ico')) {
     const o = offsetIn(c, body), ic = c.querySelector('.ic'), im = c.querySelector('img'), io = offsetIn(ic, body);
+    let up = 0;
+    if (win) {
+      const row = Math.round((o.y - top) / win.ch);
+      if (row < win.from || row >= win.from + win.vis) continue;           // ekranda kaydırılıp gizlenmiş dosya
+      up = win.from * win.ch;
+    }
+    o.y -= up; io.y -= up;
     const ix = -w / 2 + io.x, iy = -h / 2 + io.y, iw = ic.offsetWidth, ih = ic.offsetHeight, light = app.bg.theme().light;
     if (ic.classList.contains('own')) {
       const st = it.dfs || 'chalk', pal = PALETTES[light ? 'light' : 'dark'].chalk;
@@ -186,7 +208,7 @@ function drawFrame(x, body, it, w, h) {
     }
     const nm = c.querySelector('.d-name');
     if (nm) {
-      const cs = getComputedStyle(nm), fs = parseFloat(cs.fontSize), no = offsetIn(nm, body);
+      const cs = getComputedStyle(nm), fs = parseFloat(cs.fontSize), no = offsetIn(nm, body); no.y -= up;
       x.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`; x.fillStyle = cs.color; x.textAlign = 'center'; x.textBaseline = 'top';
       x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 3;
       wrapLines(x, nm.textContent, c.offsetWidth - 8).slice(0, 2).forEach((ln, i) => x.fillText(ln, -w / 2 + o.x + c.offsetWidth / 2, -h / 2 + no.y + i * fs * 1.25));
@@ -272,7 +294,7 @@ function textBox(x, elm, text, bold, body, w, h) {
   const pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight), pt = parseFloat(cs.paddingTop);
   const o = offsetIn(elm, body), ew = elm.offsetWidth, lh = parseFloat(cs.lineHeight) || fs * 1.25;
   x.font = `${bold ? '700 ' : ''}${fs}px ${cs.fontFamily}`; x.fillStyle = cs.color; x.textBaseline = 'top';
-  const lines = wrapLines(x, text, ew - pl - pr);
+  const lines = cs.textOverflow === 'ellipsis' ? [fit(x, text, ew - pl - pr)] : wrapLines(x, text, ew - pl - pr);
   const maxLines = Math.max(1, Math.floor((elm.offsetHeight - pt) / lh) + 1);
   const out = lines.slice(0, maxLines);
   out.forEach((ln, i) => x.fillText(ln, -w / 2 + o.x + pl, -h / 2 + o.y + pt + i * lh + (lh - fs) / 2));

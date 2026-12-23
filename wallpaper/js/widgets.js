@@ -397,8 +397,13 @@ function deskGrid(it) {
   const grid = h('div', {class: 'd-grid', style: {gridTemplateColumns: `repeat(${cols}, ${c.w}px)`, maxHeight: (sz.h - HEAD - 20) + 'px'}, dataset: {full: sz.h - HEAD - 20},
     vars: {'--cw': c.w + 'px', '--ch': c.h + 'px', '--ic': c.i + 'px'}});
   dragScroll(grid);                                  // fareyle tutup kaydırma (tekerlek de çalışır)
-  grid.addEventListener('scroll', () => { deskScroll.set(it.id, grid.scrollTop); syncBar(grid); }, {passive: true});
-  requestAnimationFrame(() => { grid.scrollTop = deskScroll.get(it.id) || 0; syncBar(grid); });
+  let row = -1;
+  grid.addEventListener('scroll', () => {
+    deskScroll.set(it.id, grid.scrollTop); syncBar(grid);
+    const v = app.composite.deskWindow(grid), r = v ? v.from : 0;
+    if (r !== row) { if (row >= 0 && app.store.snapshotSoon) app.store.snapshotSoon(); row = r; }      // kilit ekranı da aynı satırları göstersin
+  }, {passive: true});
+  requestAnimationFrame(() => { grid.scrollTop = deskScroll.get(it.id) || 0; syncBar(grid); const v = app.composite.deskWindow(grid); row = v ? v.from : 0; });
   if (desk.state === 'nohelper') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstündeki dosyaları burada görmek için yardımcı programın yeni sürümü gerekli: ChalkboardWallpaper-Setup.exe')})); return grid; }
   if (desk.state === 'error') { grid.append(h('div', {class: 'd-empty', text: T('Masaüstü okunamadı. Birazdan yeniden denenecek.')})); return grid; }
   if (!desk.items.length) { grid.append(h('div', {class: 'd-empty', text: desk.state === 'ok' ? T('Masaüstün boş.') : T('Masaüstü yükleniyor…')})); return grid; }

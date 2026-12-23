@@ -37,6 +37,8 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
       note; a new desktop area or frame is placed away from drawings.
     - The installer's last page explains how to make Lively start with Windows.
   - Fourth round / Dördüncü tur:
+    - Lock screen: a scrolled desktop area stays inside its frame and shows the same files as the board; long note
+      and frame titles are shortened. / Kilit ekranında kaydırılan masaüstü alanı artık çerçeveden taşmıyor.
     - Shapes are drawn straight on the pen's fast canvas instead of a separate layer, and undo records no longer
       read pixels back from the graphics card. / Şekiller kalemle aynı hızlı tuvalde; gecikme giderildi.
     - Calendar designs: tear-off, month, chalk, week. / Takvim tasarımları: yaprak, ay, tebeşir, hafta.
