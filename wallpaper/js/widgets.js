@@ -481,7 +481,30 @@ function calPage(p) {
   return h('div', {class: 'cal-page'}, h('div', {class: 'cal-month', text: p.month + ' ' + p.year}),
     h('div', {class: 'cal-day', text: p.day}), h('div', {class: 'cal-wd', text: p.wd}));
 }
+// Takvim tasarımları: yaprak (varsayılan), ay (kâğıt), tebeşir (tahtaya çizilmiş ay), hafta (şerit)
+export const CAL_STYLES = [['', 'Yaprak'], ['month', 'Ay'], ['chalk', 'Tebeşir'], ['week', 'Hafta']];
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+// Pazartesiden başlayan günler; ay görünümünde yalnız gereken haftalar (4-6)
+export function calendarDays(kind, now = new Date()) {
+  const mon = d => addDays(d, -((d.getDay() + 6) % 7)), first = mon(kind === 'week' ? now : new Date(now.getFullYear(), now.getMonth(), 1));
+  const last = kind === 'week' ? addDays(first, 6) : new Date(now.getFullYear(), now.getMonth() + 1, 0), out = [];
+  for (let d = first; d <= last || out.length % 7; d = addDays(d, 1))
+    out.push({n: d.getDate(), today: d.toDateString() === now.toDateString(), out: kind !== 'week' && d.getMonth() !== now.getMonth(), end: (d.getDay() + 6) % 7 > 4});
+  return out;
+}
+function renderCalendarGrid(it, now = new Date()) {
+  const w = CAL_W[it.size] || CAL_W.m, p = calendarParts(now), days = calendarDays(it.cs, now), L = locale();
+  const wd = new Intl.DateTimeFormat(L, {weekday: it.cs === 'week' ? 'short' : 'narrow'}), mon = new Date(2024, 0, 1);      // 1 Ocak 2024 pazartesi
+  const body = h('div', {class: 'body', vars: {'--w': Math.round(w * (it.cs === 'week' ? 1.9 : 1.4)) + 'px', '--cc': chalkColor(it),
+      '--hc': CAL_COLORS[clamp(it.hc | 0, 0, CAL_COLORS.length - 1)]}, dataset: {key: p.key}},
+    h('div', {class: 'cg-head'}, h('span', {class: 'cg-month', text: p.month}), h('span', {class: 'cg-year', text: p.year})),
+    h('div', {class: 'cg-grid'},
+      ...Array.from({length: 7}, (_, i) => h('span', {class: 'cg-wd' + (i > 4 ? ' end' : ''), text: wd.format(addDays(mon, i))})),
+      ...days.map(d => h('span', {class: 'cg-d' + (d.today ? ' today' : '') + (d.out ? ' out' : '') + (d.end ? ' end' : ''), text: d.n}))));
+  return h('div', {class: 'item calendar cg cg-' + it.cs}, body);
+}
 function renderCalendar(it) {
+  if (it.cs) return renderCalendarGrid(it);
   const w = CAL_W[it.size] || CAL_W.m, p = calendarParts();
   const body = h('div', {class: 'body', vars: {'--w': w + 'px', '--hc': CAL_COLORS[clamp(it.hc | 0, 0, CAL_COLORS.length - 1)]}, dataset: {key: p.key}},
     h('div', {class: 'cal-top'}, h('i'), h('i')), h('div', {class: 'cal-stack'}), calPage(p));
@@ -504,7 +527,7 @@ function tick() {
       if (b && b.textContent !== t.date) b.textContent = t.date;
     } else if (it.type === 'calendar') {
       const body = el.querySelector('.body');
-      if (body && body.dataset.key !== day) tearPage(body);
+      if (body && body.dataset.key !== day) { if (it.cs) app.items.rerender(it); else tearPage(body); }
     }
   }
   if (lastDay && lastDay !== day && app.S.items.some(i => i.type === 'calendar')) app.store.snapshotSoon && app.store.snapshotSoon();
@@ -571,7 +594,9 @@ export function menu(it, m, change) {
     m.append(U.title(T('Tarih')), U.seg([['1', T('Göster')], ['0', T('Gizle')]], it.noDate ? '0' : '1', v => change(it, () => { if (v === '0') it.noDate = true; else delete it.noDate; })));
   }
   if (it.type === 'calendar') {
-    m.append(U.title(T('Renk')), U.swatchRow(CAL_COLORS, CAL_COLORS[clamp(it.hc | 0, 0, CAL_COLORS.length - 1)], c => change(it, () => { const i = CAL_COLORS.indexOf(c); if (i > 0) it.hc = i; else delete it.hc; })));
+    m.append(U.title(T('Tasarım')), U.seg(CAL_STYLES.map(([v, l]) => [v, T(l)]), it.cs || '', v => change(it, () => { if (v) it.cs = v; else delete it.cs; })));
+    if (it.cs === 'chalk') m.append(U.title(T('Renk')), U.swatchRow(U.palette('chalk'), chalkColor(it), c => change(it, () => { const i = U.palette('chalk').indexOf(c); if (i > 0) it.ci = i; else delete it.ci; })));
+    else m.append(U.title(T('Renk')), U.swatchRow(CAL_COLORS, CAL_COLORS[clamp(it.hc | 0, 0, CAL_COLORS.length - 1)], c => change(it, () => { const i = CAL_COLORS.indexOf(c); if (i > 0) it.hc = i; else delete it.hc; })));
   }
   if (it.type === 'image') {
     m.append(U.title(T('Çerçeve')), U.seg([['polaroid', T('Fotoğraf')], ['tape', T('Bant')], ['none', T('Yok')]], it.fr || 'polaroid',

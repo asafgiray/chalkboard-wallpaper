@@ -147,7 +147,10 @@ function cleanItem(it, W, H) {
     if (ci) c.ci = ci; if (it.font === 'plain') c.font = 'plain';
     return c;
   }
-  if (it.type === 'calendar') { const c = {...base}; const hc = num(it.hc, 0, 0, 5) | 0; if (hc) c.hc = hc; return c; }
+  if (it.type === 'calendar') { const c = {...base}; const hc = num(it.hc, 0, 0, 5) | 0; if (hc) c.hc = hc;
+    if (it.cs === 'month' || it.cs === 'chalk' || it.cs === 'week') c.cs = it.cs;
+    if (ci) c.ci = ci;
+    return c; }
   if (it.type === 'sticker') return ALL_EMOJIS.has(it.e) ? {...base, e: it.e} : null;
   if (it.type === 'folder') {
     const f = {...base, color: color(it.color, FOLDER_COLORS[0]), name: str(it.name, LIMITS.nameLen, 'Klasör'), fid: /^[a-f0-9]{16}$/.test(it.fid || '') ? it.fid : ''};

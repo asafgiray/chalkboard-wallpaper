@@ -37,7 +37,7 @@ Write and draw right on your desktop, stick notes and to-do lists, connect them 
 - 🖼️ **Chalk frames:** group notes, folders and shortcuts under a title (say, *Code*). Drag the title and everything inside comes along; resize or fold it.
 - 🗒️ **Sticky notes and to-do lists:** a title and a body, 6 paper colors, 3 sizes, tick-off checklists. **Bold, italic, strikethrough, highlight, headings and bullets**, three text sizes, and links that open in your browser.
 - 🔎 **Search all your boards** at once.
-- 📷 **Pictures, file and app shortcuts, a chalk clock and a tear-off daily calendar.**
+- 📷 **Pictures, file and app shortcuts, a chalk clock and a calendar in four designs (tear-off, month, chalk, week).**
 - ❓ **Help is built in:** a short tour on first start in your language, a searchable **?** list that shows what each feature does and where it is, and **Report a bug** (opens a pre-filled GitHub issue).
 - 🎛️ **Make it yours:** clock colour and lettering, 12/24-hour, calendar colour, dashed or solid frames, desktop icon size and sort order, folder icons that match the board (Chalk, Paper, Kraft), picture frames. Press and hold any item for its options.
 - 😀 **500+ emoji stickers** that look cut out of paper, with your most used ones on top.
@@ -176,7 +176,7 @@ Masaüstüne doğrudan yaz ve çiz, yapışkan notlar ve yapılacaklar listeleri
 - 🖼️ **Tebeşir çerçeveler:** notları, klasörleri ve kısayolları bir başlık altında topla (ör. *Yazılım*). Başlığından tutup taşıyınca içindeki her şey gelir; boyutlandır ya da katla.
 - 🗒️ **Yapışkan not ve yapılacaklar listesi:** başlık ve içerik, 6 kâğıt rengi, 3 boyut, tik atılan listeler. **Kalın, italik, üstü çizili, fosforlu vurgu, başlık ve madde işareti**, üç yazı boyutu; nottaki bağlantılar tarayıcıda açılır.
 - 🔎 **Tüm tahtalarında ara.**
-- 📷 **Resim, dosya ve uygulama kısayolu, tebeşir saat ve günlük koparılan takvim yaprağı.**
+- 📷 **Resim, dosya ve uygulama kısayolu, tebeşir saat ve dört tasarımlı takvim (yaprak, ay, tebeşir, hafta).**
 - ❓ **Yardım içinde:** ilk açılışta kendi dilinde kısa bir tur, her özelliğin ne işe yaradığını ve nerede olduğunu gösteren aranabilir **?** listesi ve **Hata bildir** (GitHub'da hazır doldurulmuş sayfa açar).
 - 🎛️ **Kendine göre ayarla:** saat rengi ve yazısı, 12/24 saat, takvim rengi, kesikli ya da düz çerçeve, masaüstü simge boyutu ve sıralaması, tahtaya uygun klasör simgeleri (Tebeşir, Kâğıt, Kraft), resim çerçevesi. Bir öğenin ayarları için üzerine basılı tut.
 - 😀 **500'den fazla emoji çıkartma:** kâğıttan kesilmiş gibi, en sık kullandıkların en üstte.

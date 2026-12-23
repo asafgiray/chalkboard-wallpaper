@@ -336,7 +336,7 @@ function buildAdd() {
     item(ICONS.folder, T('Klasör'), T('Dosya Gezgini\'nde açılır'), async () => { await addFolderFlow(); }, 'add-folder2'),
     item(ICONS.image, T('Resim'), T('Fotoğraf ya da görsel'), pickImage, 'add-image'),
     item(ICONS.clock, T('Saat'), T('Tebeşirle dijital saat'), () => { app.items.addClock(); done(); }, 'add-clock'),
-    item(ICONS.calendar, T('Takvim yaprağı'), T('Her gün kendiliğinden koparılır'), () => { app.items.addCalendar(); done(); }, 'add-calendar')));
+    item(ICONS.calendar, T('Takvim'), T('Yaprak, ay, tebeşir ya da hafta'), () => { app.items.addCalendar(); done(); }, 'add-calendar')));
   sub.append(hint(T('Öğeler tahtanın ortasına eklenir. Basılı tutunca ayarları açılır.')));
 }
 async function addShortcutFlow() {

@@ -36,6 +36,10 @@ Tüm önemli değişiklikler burada listelenir. Sürüm numaraları [Anlamsal S�
     - The emoji list keeps its scroll position after picking; the first-run tour no longer covers the welcome
       note; a new desktop area or frame is placed away from drawings.
     - The installer's last page explains how to make Lively start with Windows.
+  - Fourth round / Dördüncü tur:
+    - Shapes are drawn straight on the pen's fast canvas instead of a separate layer, and undo records no longer
+      read pixels back from the graphics card. / Şekiller kalemle aynı hızlı tuvalde; gecikme giderildi.
+    - Calendar designs: tear-off, month, chalk, week. / Takvim tasarımları: yaprak, ay, tebeşir, hafta.
   - Third round / Üçüncü tur:
     - Feature tips: the first time a feature becomes active on the board, a short tip explains what it does and how
       to use it (18 features; can be turned off in Settings > Advanced). / Özellik ipuçları.

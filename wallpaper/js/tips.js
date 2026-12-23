@@ -29,7 +29,7 @@ const TIPS = {
   folder: [['', 'Klasör', 'Dokununca Dosya Gezgini\'nde açılır. Basılı tut: adını, simgesini, rengini ya da bağlı klasörü değiştir.']],
   image: [['', 'Resim', 'Sürükleyerek taşı. Basılı tut: boyut, çerçeve biçimi (fotoğraf, bant, çerçevesiz), sabitleme ve silme.']],
   clock: [['', 'Tebeşir saat', 'Kendiliğinden güncellenir. Basılı tut: renk, yazı biçimi, 12/24 saat ve tarihi gizleme.']],
-  calendar: [['', 'Takvim yaprağı', 'Gece yarısı yaprak kendiliğinden kopar ve yeni gün görünür. ' + HOLD]],
+  calendar: [['', 'Takvim yaprağı', 'Gün değişince kendiliğinden yenilenir. Basılı tut: dört tasarımdan birini seç (yaprak, ay, tebeşir, hafta), rengini ve boyutunu değiştir.']],
   pen: [['#fab', 'Çizim', 'Yanlış çizersen menüdeki geri al okuna dokun. Çizmeyi bitirince Esc\'e bas ya da menüde kaleme yeniden dokun; araç bırakılır.']],
   marker: [['#fab', 'Fosforlu kalem', 'Yarı saydam boyar, altındaki yazı okunur kalır. Rengi ve kalınlığı menüden seç; Esc aracı bırakır.']],
   eraser: [['#fab', 'Silgi', 'Yalnız çizimleri siler; notlara ve emojilere dokunmaz. Hepsini birden silmek için menüdeki "Tüm çizimleri sil"i kullan.']],

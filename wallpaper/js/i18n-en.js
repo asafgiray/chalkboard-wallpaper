@@ -413,12 +413,17 @@ export const EN = {
   'Sürükleyerek taşı. Basılı tut: boyut, çerçeve biçimi (fotoğraf, bant, çerçevesiz), sabitleme ve silme.': 'Drag to move it. Press and hold for size, frame style (photo, tape, none), pin and delete.',
   'Tebeşir saat': 'Chalk clock',
   'Kendiliğinden güncellenir. Basılı tut: renk, yazı biçimi, 12/24 saat ve tarihi gizleme.': 'It keeps time by itself. Press and hold for color, lettering, 12/24-hour time and hiding the date.',
-  'Gece yarısı yaprak kendiliğinden kopar ve yeni gün görünür. Basılı tut: renk, boyut, sabitleme ve silme.': 'At midnight the page tears off and the new day appears. Press and hold for color, size, pin and delete.',
   'Yanlış çizersen menüdeki geri al okuna dokun. Çizmeyi bitirince Esc\'e bas ya da menüde kaleme yeniden dokun; araç bırakılır.': 'Made a mistake? Tap the undo arrow in the menu. When you are done, press Esc or tap the pen in the menu again to put it down.',
   'Yarı saydam boyar, altındaki yazı okunur kalır. Rengi ve kalınlığı menüden seç; Esc aracı bırakır.': 'It paints see-through color, so text under it stays readable. Pick color and width in the menu; Esc puts it down.',
   'Yalnız çizimleri siler; notlara ve emojilere dokunmaz. Hepsini birden silmek için menüdeki "Tüm çizimleri sil"i kullan.': 'It erases drawings only, never notes or emoji. To clear everything at once, use "Erase all drawings" in the menu.',
   'Kutu, daire ya da çizgi menüden seçilir. Çizgi yatay, dikey ve 45 dereceye kendiliğinden oturur.': 'Pick box, circle or line in the menu. Lines snap to horizontal, vertical and 45 degrees.',
   'Seçimin içinden tutup sürükle: çizimler ve notlar birlikte taşınır. Buradan kopyala, çerçeveye al ya da sil; Esc seçimi bırakır.': 'Drag from inside the selection to move drawings and notes together. Copy, frame or delete them here; Esc drops the selection.',
   'Her tahtanın kendi çizimi, notları ve arka planı vardır. Geçmek için buraya dokunup tahtanın adını seç. Kilit ekranında açık olan tahta görünür.': 'Each board has its own drawings, notes and background. Tap here and pick a name to switch. The lock screen shows the board that is open.',
-  'Tahta gizlendi, silinmedi. Aynı göz simgesine dokununca ya da yeni bir şey ekleyince geri gelir.': 'The board is hidden, not deleted. Tap the same eye button, or add something new, to bring it back.'
+  'Tahta gizlendi, silinmedi. Aynı göz simgesine dokununca ya da yeni bir şey ekleyince geri gelir.': 'The board is hidden, not deleted. Tap the same eye button, or add something new, to bring it back.',
+  'Tasarım': 'Design',
+  'Yaprak': 'Tear-off',
+  'Ay': 'Month',
+  'Hafta': 'Week',
+  'Yaprak, ay, tebeşir ya da hafta': 'Tear-off, month, chalk or week',
+  'Gün değişince kendiliğinden yenilenir. Basılı tut: dört tasarımdan birini seç (yaprak, ay, tebeşir, hafta), rengini ve boyutunu değiştir.': 'It updates itself every day. Press and hold to pick one of four designs (tear-off, month, chalk, week) and to change its color and size.'
 };

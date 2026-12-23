@@ -17,10 +17,8 @@ canvas,img,svg{display:block}
 #gif{pointer-events:none;background-position:center}
 #gif[hidden]{display:none}
 #stage{position:fixed;left:0;top:0;transform-origin:0 0;contain:layout size}
-#inkimg,#ink,#surface,#arrows,#arrows-live,#shape-preview{position:absolute;left:0;top:0}
+#inkimg,#ink,#surface,#arrows,#arrows-live{position:absolute;left:0;top:0}
 #arrows-live{pointer-events:none;overflow:visible}
-#shape-preview{pointer-events:none;overflow:visible;width:1px;height:1px;display:none}
-#shape-preview path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none}
 /* odak modu: tahtadaki her şey gizli, yalnız arka plan ve menü */
 body.focus #stage,body.focus #ring,body.focus #stage *{visibility:hidden!important}
 #inkimg,#ink{pointer-events:none}
@@ -479,3 +477,25 @@ body[data-tool="select"] #surface{cursor:crosshair}
 #tip.away{opacity:.25;pointer-events:none}
 #tip .tip-off{opacity:.7;font-size:12px}
 .tip-ring{z-index:100001}
+
+/* Takvim tasarımları: ay, tebeşir, hafta */
+.calendar.cg .body{padding:0 0 calc(var(--w)*.045);background-color:#fbfaf6;color:#2a2722;font-family:"Segoe UI",system-ui,sans-serif;border-radius:6px;box-shadow:0 14px 22px -10px rgba(0,0,0,.75),0 2px 5px rgba(0,0,0,.35)}
+.cg-head{display:flex;justify-content:center;align-items:baseline;gap:.4em;padding:calc(var(--w)*.03) 0;font-size:calc(var(--w)*.085);background-color:var(--hc);color:#fff;border-radius:6px 6px 0 0}
+.cg-month{font-weight:700}
+.cg-year{font-weight:400;opacity:.85}
+.cg-grid{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;padding:calc(var(--w)*.03) calc(var(--w)*.035) 0;row-gap:calc(var(--w)*.008)}
+.cg-wd{font-size:calc(var(--w)*.052);font-weight:600;opacity:.6;line-height:1.7}
+.cg-d{width:calc(var(--w)*.115);height:calc(var(--w)*.115);line-height:calc(var(--w)*.115);text-align:center;font-size:calc(var(--w)*.062);font-weight:500;border-radius:50%;box-sizing:border-box}
+.cg-d.end,.cg-wd.end{color:var(--hc)}
+.cg-d.out{opacity:.28}
+.cg-d.today{background-color:var(--hc);color:#fff;font-weight:700}
+.cg-week .cg-head{font-size:calc(var(--w)*.055);padding:calc(var(--w)*.016) 0}
+.cg-week .cg-wd{font-size:calc(var(--w)*.042)}
+.cg-week .cg-d{font-size:calc(var(--w)*.07);font-weight:600}
+.calendar.cg-chalk .body{background-color:transparent;box-shadow:none;color:var(--cc,#f4f1ea);font-family:var(--hand-font)}
+.cg-chalk .cg-head{background-color:transparent;color:inherit;font-size:calc(var(--w)*.12);padding-bottom:0}
+.cg-chalk .cg-wd{color:inherit;font-size:calc(var(--w)*.065);opacity:.7}
+.cg-chalk .cg-d{color:inherit;font-size:calc(var(--w)*.078)}
+.cg-chalk .cg-d.end{opacity:.62}
+.cg-chalk .cg-d.out{opacity:.22}
+.cg-chalk .cg-d.today{background-color:transparent;border:calc(var(--w)*.009) solid currentColor;line-height:calc(var(--w)*.097);border-radius:47% 53% 50% 50%;opacity:1}

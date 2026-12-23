@@ -225,7 +225,26 @@ function drawImage(x, body, w, h, it) {
 function drawClock(x, body, w, h) {
   for (const sel of ['.c-time', '.c-ap', '.c-date']) { const e = body.querySelector(sel); if (e) textAt(x, e, body, w, h, e.textContent, 'center'); }
 }
+// Ay / tebeşir / hafta tasarımı: kutular ve yazılar ekrandaki biçimleriyle
+function drawCalendarGrid(x, body, w, h) {
+  const box = (e, shadow) => {
+    const cs = getComputedStyle(e), o = e === body ? {x: 0, y: 0} : offsetIn(e, body), bw = parseFloat(cs.borderTopWidth) || 0;
+    const fill = cs.backgroundColor, has = fill && fill !== 'transparent' && !/, 0\)$/.test(fill); if (!has && !bw) return;
+    const W = e.offsetWidth, H = e.offsetHeight, r = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map(k => { const v = cs['border' + k + 'Radius']; return Math.min(W / 2, H / 2, v.endsWith('%') ? parseFloat(v) / 100 * W : parseFloat(v) || 0); });
+    x.save(); x.beginPath(); x.roundRect(-w / 2 + o.x + bw / 2, -h / 2 + o.y + bw / 2, W - bw, H - bw, r);
+    if (shadow) { x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 16; x.shadowOffsetY = 8; }
+    if (has) { x.fillStyle = fill; x.fill(); }
+    x.shadowColor = 'transparent';
+    if (bw) { x.lineWidth = bw; x.strokeStyle = cs.borderTopColor; x.stroke(); }
+    x.restore();
+  };
+  box(body, true); box(body.querySelector('.cg-head'));
+  for (const e of body.querySelectorAll('.cg-d.today')) box(e);
+  for (const e of body.querySelectorAll('.cg-month,.cg-year,.cg-wd,.cg-d')) { x.globalAlpha = parseFloat(getComputedStyle(e).opacity); textAt(x, e, body, w, h, e.textContent, 'center'); }
+  x.globalAlpha = 1;
+}
 function drawCalendar(x, body, w, h) {
+  if (body.querySelector('.cg-grid')) { drawCalendarGrid(x, body, w, h); return; }
   const top = body.querySelector('.cal-top'), page = body.querySelector('.cal-page:not(.torn)');
   if (page) {
     const o = offsetIn(page, body);

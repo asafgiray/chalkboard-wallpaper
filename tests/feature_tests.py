@@ -708,6 +708,46 @@ async def main():
             await c3.close()
             await pg.evaluate(f"__chalkboard.store.boards.switchTo('{first}')"); await pg.wait_for_timeout(500)
 
+            # ===================== 15. Şekiller kalemin tuvalinde, takvim tasarımları =====================
+            await pg.evaluate("__chalkboard.store.boards.create()"); await pg.wait_for_timeout(500); await pg.keyboard.press("Escape")
+            await pg.evaluate("(()=>{const x=CanvasRenderingContext2D.prototype,g=x.getImageData;window.__reads=0;x.getImageData=function(){if(this.canvas.id==='ink')__reads++;return g.apply(this,arguments)};window.__raw=(a,b,c,d)=>{const k=document.createElement('canvas');k.width=c;k.height=d;const R=__chalkboard.ink.R(),y=k.getContext('2d');y.drawImage(document.querySelector('#ink'),a*R,b*R,c*R,d*R,0,0,c,d);const q=g.call(y,0,0,c,d).data;let n=0;for(let i=3;i<q.length;i+=4)n+=q[i]>20;return n}})()")
+            raw = lambda *a: pg.evaluate("a=>__raw(...a)", list(a))
+            sh = []
+            for style in ("pen", "chalk"):
+                for kind in ("rect", "ellipse", "line"):
+                    await pg.evaluate("([k,s])=>{const A=__chalkboard,c=A.S.settings.shape;A.S.tool='shape';c.kind=k;c.style=s;c.size=8}", [kind, style])
+                    m = pg.mouse; await m.move(500, 300); await m.down(); await m.move(1000, 700, steps=5)
+                    late = await pg.evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))"); live = await raw(480, 280, 560, 460)
+                    await m.move(800, 500, steps=4); await m.up(); await pg.wait_for_timeout(80)
+                    final = await raw(480, 280, 340, 240); trail = await raw(830, 280, 220, 460) + await raw(480, 530, 560, 200)
+                    await pg.evaluate("__chalkboard.history.undo()"); gone = await raw(480, 280, 560, 460)
+                    await pg.evaluate("__chalkboard.history.redo()"); again = await raw(480, 280, 340, 240); await pg.evaluate("__chalkboard.history.undo()")
+                    sh.append((style, kind, live > 800, final > 500, trail == 0, gone == 0, again == final))
+            ok("15.1 şekil sürüklerken bir karede tuvalde görünüyor, ara hâl iz bırakmıyor, geri al/yinele birebir (6 çeşit)", all(all(r[2:]) for r in sh), sh)
+            m = pg.mouse; await m.move(500, 300); await m.down(); await m.move(900, 600, steps=4); await pg.wait_for_timeout(60); await pg.evaluate("import('./js/gesture.js').then(g=>{const e=new PointerEvent('pointercancel',{pointerId:1,bubbles:true});g.end();return 1})"); await m.up()
+            await pg.evaluate("__chalkboard.history.undo()")
+            ok("15.2 çizim ve geri al sırasında ana tuvalden piksel okunmuyor (ekran kartı beklemiyor)", await pg.evaluate("__reads") == 0 and await raw(480, 280, 560, 460) == 0, await pg.evaluate("__reads"))
+            await pg.evaluate("__chalkboard.ui.selectNone(true)")
+            cal = {}
+            await pg.evaluate("(()=>{const A=__chalkboard;A.S.items.push({id:'caldesign001',type:'calendar',x:700,y:300,z:++A.S.zTop,rot:0,size:'l'});A.items.sync()})()")
+            for i, cs in enumerate(["month", "chalk", "week"], 1):
+                bx = await pg.locator('[data-id="caldesign001"] .body').bounding_box()
+                await pg.mouse.move(bx["x"] + bx["width"] / 2, bx["y"] + bx["height"] / 2); await pg.mouse.down(); await pg.wait_for_selector("#ctx:not([hidden]) .seg", timeout=5000); await pg.mouse.up()
+                await pg.click(f"#ctx .seg >> nth=0 >> button >> nth={i}"); await pg.wait_for_timeout(150)
+                cal[cs] = await pg.evaluate("""()=>{const A=__chalkboard,it=A.S.items.find(i=>i.id==='caldesign001'),b=document.querySelector('[data-id="caldesign001"] .body'),n=new Date();
+                  const d=[...b.querySelectorAll('.cg-d')],last=new Date(n.getFullYear(),n.getMonth()+1,0).getDate(),r=b.getBoundingClientRect();
+                  return {cs:it.cs,today:b.querySelectorAll('.today').length===1&&+b.querySelector('.today').textContent===n.getDate()&&d.indexOf(b.querySelector('.today'))%7===(n.getDay()+6)%7,
+                    n:d.length,inMonth:d.filter(e=>!e.classList.contains('out')).length,last,fits:[...b.querySelectorAll('span')].every(e=>{const q=e.getBoundingClientRect();return q.left>=r.left&&q.right<=r.right&&q.bottom<=r.bottom+1}),lock:!!A.composite.renderCanvas()}}""")
+                await pg.keyboard.press("Escape"); await pg.mouse.click(300, 850); await pg.wait_for_timeout(100)
+            ok("15.3 takvim menüden ay / tebeşir / hafta tasarımına geçiyor; bugün doğru sütunda işaretli, ay eksiksiz, taşma yok",
+               all(v["cs"] == k and v["today"] and v["fits"] and v["lock"] and (v["n"] == 7 if k == "week" else v["n"] % 7 == 0 and v["inMonth"] == v["last"]) for k, v in cal.items()), cal)
+            months = await pg.evaluate("""()=>import('./js/widgets.js').then(w=>{let bad=[];for(let i=0;i<120;i++){const n=new Date(2024,i,1+(i*7)%28),d=w.calendarDays('month',n),last=new Date(n.getFullYear(),n.getMonth()+1,0).getDate(),f=(new Date(n.getFullYear(),n.getMonth(),1).getDay()+6)%7;
+                if(d.length%7||d.filter(x=>!x.out).length!==last||d.findIndex(x=>!x.out)!==f||d.filter(x=>x.today).length!==1||w.calendarDays('week',n).length!==7)bad.push(n.toDateString())}return bad})""")
+            ok("15.4 on yılın her ayında günler doğru (artık yıl, yaz saati, 4-6 hafta)", not months, months)
+            await pg.evaluate("__chalkboard.store.flush()"); await pg.reload(); await ready(pg)
+            ok("15.5 seçilen takvim tasarımı saklanıyor", await S(pg, "S.items.find(i=>i.id==='caldesign001').cs") == "week")
+            await pg.evaluate(f"__chalkboard.store.boards.switchTo('{first}')"); await pg.wait_for_timeout(500)
+
             # ===================== 10. Rehber, yardım, hata bildirimi =====================
             for lang, first in (("tr", "Hoş geldin! 👋"), ("en", "Welcome! 👋")):
                 await pg.evaluate(f"(()=>{{const A=__chalkboard;A.S.settings.lang='{lang}';A.S.settings.tour=false;A.applySettings();A.help.startTour()}})()"); await pg.wait_for_timeout(300)

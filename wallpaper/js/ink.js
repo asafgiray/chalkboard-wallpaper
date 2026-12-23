@@ -10,7 +10,10 @@
 // - PNG kodlama ayrı iş parçacığında (Worker + OffscreenCanvas) yapılır: takılma olmaz.
 // - Fosforlu kalem her karede çizginin tamamını tek yol olarak yeniden çizer (yalnız değişen
 //   dikdörtgende): saydam boya kendi üstüne binince koyulaşıp lekelenmez.
-// - Şekil çizerken önizleme hafif bir SVG'dir; bırakınca bir kez tuvale işlenir.
+// - Şekiller de kalem gibi doğrudan bu tuvale çizilir: her karede yalnız değişen dikdörtgen çizim öncesi
+//   kopyadan geri konur. (Eskiden ayrı bir SVG katmanıydı; gerçek bilgisayarda gecikmeli beliriyordu.)
+// - Geri al kayıtları piksel OKUMADAN (getImageData) tuval kopyasıyla alınır: okuma ekran kartını bekletir,
+//   tekrarlanınca Chromium tuvali yavaş (yazılım) yola düşürür.
 import {app} from './app.js';
 import {$, canvas, clamp, pngSize, pngSafe} from './util.js';
 import {LIMITS, MARKER_ALPHA, PALETTES, MENU_TOOLS} from './config.js';
@@ -26,11 +29,11 @@ let swapT = 0;
 let stroke = null;
 let queue = [];
 let pre = null;                  // çizim öncesi kopya (geri al / iptal için)
-let shape = null, preview = null;
+let shape = null;
 
 /* ---------------- Kurulum ---------------- */
 export function init() {
-  ink = $('#ink'); img = $('#inkimg'); surface = $('#surface'); ring = $('#ring'); preview = $('#shape-preview');
+  ink = $('#ink'); img = $('#inkimg'); surface = $('#surface'); ring = $('#ring');
   img.decoding = 'async';
   surface.addEventListener('pointerdown', onDown);
   surface.addEventListener('pointermove', onMove);
@@ -186,30 +189,32 @@ function region(x0, y0, x1, y1) {
   const W = clamp(Math.ceil(x1 * R), 0, ink.width) - X, H = clamp(Math.ceil(y1 * R), 0, ink.height) - Y;
   return W > 0 && H > 0 ? {X, Y, W, H} : null;
 }
-const BIG_REGION = 3e6;            // piksel: bundan büyük değişiklikler PNG olarak saklanır
+const BIG_REGION = 3e6;            // piksel: bundan büyük kayıtlar boşta PNG'ye sıkıştırılır (az bellek)
+function crop(src, x, y, w, h) { const c = canvas(w, h); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, w, h); return c; }
 function record(rg, before, sx = rg && rg.X, sy = rg && rg.Y) {
   if (!rg || !app.history) return;
-  if (rg.W * rg.H > BIG_REGION) return recordBig(rg, before, sx, sy);
-  const bytes = rg.W * rg.H * 8;
-  const b = before.getContext('2d').getImageData(sx, sy, rg.W, rg.H);
-  const a = ctx.getImageData(rg.X, rg.Y, rg.W, rg.H);
-  const put = d => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.putImageData(d, rg.X, rg.Y); ctx.restore(); markChanged(); app.touch(); };
-  app.history.push({kind: 'ink', bytes, undo: () => put(b), redo: () => put(a)});
-}
-// Ekranı boydan boya kesen çizgi: önceki/sonraki hâl arka planda PNG'ye sıkıştırılır (az bellek)
-function recordBig(rg, before, sx, sy) {
-  const crop = (src, x, y) => { const c = canvas(rg.W, rg.H); c.getContext('2d').drawImage(src, x, y, rg.W, rg.H, 0, 0, rg.W, rg.H); return c; };
-  const enc = c => new Promise(res => c.toBlob(b => { c.width = c.height = 0; res(b); }, 'image/png'));
-  const pb = enc(crop(before, sx, sy)), pa = enc(crop(ink, rg.X, rg.Y));
-  const put = async p => {
-    const blob = await p; if (!blob) return;
-    const bm = await createImageBitmap(blob);
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(rg.X, rg.Y, rg.W, rg.H); ctx.drawImage(bm, rg.X, rg.Y); ctx.restore();
-    bm.close(); markChanged(); app.touch();
+  const mk = c => ({c, blob: null});
+  const b = mk(crop(before, sx, sy, rg.W, rg.H)), a = mk(crop(ink, rg.X, rg.Y, rg.W, rg.H));
+  const paint = src => {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(rg.X, rg.Y, rg.W, rg.H); ctx.drawImage(src, rg.X, rg.Y); ctx.restore();
+    markChanged(); app.touch();
   };
-  const entry = {kind: 'ink', bytes: 4e6, undo: () => put(pb), redo: () => put(pa)};
-  Promise.all([pb, pa]).then(([a, b]) => { entry.bytes = (a ? a.size : 0) + (b ? b.size : 0); });
+  const put = s => (s.c ? paint(s.c) : createImageBitmap(s.blob).then(bm => { paint(bm); bm.close(); }));
+  const entry = {kind: 'ink', bytes: rg.W * rg.H * 8, undo: () => put(b), redo: () => put(a)};
   app.history.push(entry);
+  if (rg.W * rg.H > BIG_REGION) { entry.bytes = 4e6; packLater(entry, [b, a]); }
+}
+// Büyük kaydı kullanıcı çizmezken sıkıştır; bitene dek kopya kullanılabilir kalır
+function packLater(entry, parts) {
+  setTimeout(async () => {
+    if (stroke || shape) { packLater(entry, parts); return; }
+    let n = 0;
+    for (const s of parts) {
+      const blob = await new Promise(res => s.c.toBlob(res, 'image/png')); if (!blob) return;
+      s.blob = blob; s.c.width = s.c.height = 0; s.c = null; n += blob.size;
+    }
+    entry.bytes = n;
+  }, 1500);
 }
 async function drawBlob(blob) {
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ink.width, ink.height);
@@ -480,14 +485,15 @@ function moveRing(x, y) {
 }
 
 /* ---------------- Şekiller: kutu, daire (elips), düz çizgi ---------------- */
-const NS = 'http://www.w3.org/2000/svg';
 function startShape(p, e) {
   document.body.classList.add('stroking');
   try { surface.setPointerCapture(e.pointerId); } catch (_) {}
   const c = app.S.settings.shape;
-  shape = {kind: c.kind, style: c.style, color: c.color, size: c.size, a: p, b: p};
+  showCanvas(); clearTimeout(swapT);
+  pre = canvas(ink.width, ink.height);
+  pre.getContext('2d').drawImage(ink, 0, 0);
+  shape = {kind: c.kind, style: c.style, color: c.color, size: c.size, a: p, b: p, dirty: null, raf: 0};
   gesture.begin('shape', endShape, cancelShape);
-  drawPreview();
 }
 // Çizgi: 0/45/90 derecelere 6 derece yakınsa oraya oturur
 function snapLine(a, b) {
@@ -498,7 +504,7 @@ function snapLine(a, b) {
 function moveShape(p) {
   if (!shape) return;
   shape.b = shape.kind === 'line' ? snapLine(shape.a, p) : p;
-  drawPreview();
+  if (!shape.raf) shape.raf = requestAnimationFrame(() => { if (shape) { shape.raf = 0; paintShape(shape); } });
 }
 function shapePoints(sh) {
   const {a, b} = sh;
@@ -512,33 +518,57 @@ function shapePoints(sh) {
   return [pts];
 }
 function tooSmall(sh) { return Math.hypot(sh.b.x - sh.a.x, sh.b.y - sh.a.y) < 6; }
-function drawPreview() {
-  const sh = shape; preview.innerHTML = '';
-  if (!sh || tooSmall(sh)) { preview.style.display = 'none'; return; }
-  preview.style.display = '';
-  const path = document.createElementNS(NS, 'path');
-  path.setAttribute('d', shapePoints(sh).map(pl => 'M' + pl.map(q => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' L')).join(' '));
-  path.setAttribute('stroke', sh.color); path.setAttribute('stroke-width', sh.size);
-  path.setAttribute('opacity', sh.style === 'chalk' ? '0.75' : '1');
-  preview.append(path);
+function shapeRegion(sh) {
+  const pad = sh.size + 6;
+  return region(Math.min(sh.a.x, sh.b.x) - pad, Math.min(sh.a.y, sh.b.y) - pad, Math.max(sh.a.x, sh.b.x) + pad, Math.max(sh.a.y, sh.b.y) + pad);
 }
+// Şeklin son kapladığı yeri çizim öncesi hâline getir
+function restoreShape(sh) {
+  const d = sh.dirty; if (!d || !pre) return;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(d.X, d.Y, d.W, d.H); ctx.drawImage(pre, d.X, d.Y, d.W, d.H, d.X, d.Y, d.W, d.H);
+  ctx.restore(); sh.dirty = null;
+}
+// Tebeşir dokulu fırça: sürüklerken şekil, bırakınca olacağı gibi görünür
+let grain = null;
+function chalkPattern(color) {
+  const key = color + '|' + R;
+  if (grain && grain.key === key) return grain.pat;
+  const n = 128, c = canvas(n, n), x = c.getContext('2d'), im = x.createImageData(n, n);
+  for (let i = 3; i < im.data.length; i += 4) im.data[i] = 150 + Math.random() * 105;
+  x.putImageData(im, 0, 0);
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, n, n);
+  const pat = ctx.createPattern(c, 'repeat'); pat.setTransform(new DOMMatrix().scale(1 / R));
+  grain = {key, pat};
+  return pat;
+}
+function strokeShape(sh, style) {
+  ctx.save();
+  ctx.strokeStyle = style; ctx.lineWidth = sh.size * (sh.style === 'chalk' ? 0.85 : 1); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const pl of shapePoints(sh)) { ctx.moveTo(pl[0].x, pl[0].y); for (const q of pl.slice(1)) ctx.lineTo(q.x, q.y); }
+  if (sh.kind === 'rect') ctx.closePath();
+  ctx.stroke(); ctx.restore();
+}
+function paintShape(sh) {
+  restoreShape(sh);
+  if (tooSmall(sh)) return;
+  sh.dirty = shapeRegion(sh);
+  strokeShape(sh, sh.style === 'chalk' ? chalkPattern(sh.color) : sh.color);
+}
+function dropPre() { if (pre) { pre.width = pre.height = 0; pre = null; } }
 function endShape() {
   document.body.classList.remove('stroking');
   const sh = shape; if (!sh) return;
+  cancelAnimationFrame(sh.raf);
   shape = null; gesture.clearIf('shape');
-  preview.innerHTML = ''; preview.style.display = 'none';
-  if (tooSmall(sh)) return;
-  showCanvas(); clearTimeout(swapT);
-  const pad = sh.size + 6;
-  const xs = [sh.a.x, sh.b.x], ys = [sh.a.y, sh.b.y];
-  const rg = region(Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad);
-  const before = rg ? canvas(rg.W, rg.H) : null;
-  if (rg) before.getContext('2d').drawImage(ink, rg.X, rg.Y, rg.W, rg.H, 0, 0, rg.W, rg.H);
-  const polys = shapePoints(sh);
+  restoreShape(sh);
+  if (tooSmall(sh)) { dropPre(); return; }
+  const rg = shapeRegion(sh);
   if (sh.style === 'chalk') {
     stroke = {tool: 'chalk', color: sh.color, size: sh.size, stamps: chalkStamps(sh.color, sh.size)};
     const step = Math.max(0.8, sh.size * 0.22);
-    for (const pl of polys) {
+    for (const pl of shapePoints(sh)) {
       let acc = 0;
       for (let i = 1; i < pl.length; i++) {
         const A = pl[i - 1], B = pl[i], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
@@ -548,19 +578,16 @@ function endShape() {
       }
     }
     stroke = null;
-  } else {
-    ctx.save();
-    ctx.strokeStyle = sh.color; ctx.lineWidth = sh.size; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath();
-    for (const pl of polys) { ctx.moveTo(pl[0].x, pl[0].y); for (const q of pl.slice(1)) ctx.lineTo(q.x, q.y); }
-    if (sh.kind === 'rect') ctx.closePath();
-    ctx.stroke(); ctx.restore();
-  }
-  if (rg) { record(rg, before, 0, 0); before.width = before.height = 0; }
+  } else strokeShape(sh, sh.color);
+  record(rg, pre);
+  dropPre();
   markChanged(); app.touch();
   app.tips.show('shape');
 }
 function cancelShape() {
   document.body.classList.remove('stroking');
-  shape = null; preview.innerHTML = ''; preview.style.display = 'none';
+  if (!shape) return;
+  cancelAnimationFrame(shape.raf);
+  restoreShape(shape); shape = null; dropPre();
+  markChanged();
 }
