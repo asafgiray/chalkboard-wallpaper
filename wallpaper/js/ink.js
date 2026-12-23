@@ -193,16 +193,16 @@ const BIG_REGION = 3e6;            // piksel: bundan büyük kayıtlar boşta PN
 function crop(src, x, y, w, h) { const c = canvas(w, h); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, w, h); return c; }
 function record(rg, before, sx = rg && rg.X, sy = rg && rg.Y) {
   if (!rg || !app.history) return;
-  const mk = c => ({c, blob: null});
+  const mk = c => ({c, blob: null}), big = rg.W * rg.H > BIG_REGION;
   const b = mk(crop(before, sx, sy, rg.W, rg.H)), a = mk(crop(ink, rg.X, rg.Y, rg.W, rg.H));
   const paint = src => {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(rg.X, rg.Y, rg.W, rg.H); ctx.drawImage(src, rg.X, rg.Y); ctx.restore();
     markChanged(); app.touch();
   };
   const put = s => (s.c ? paint(s.c) : createImageBitmap(s.blob).then(bm => { paint(bm); bm.close(); }));
-  const entry = {kind: 'ink', bytes: rg.W * rg.H * 8, undo: () => put(b), redo: () => put(a)};
+  const entry = {kind: 'ink', bytes: big ? 4e6 : rg.W * rg.H * 8, undo: () => put(b), redo: () => put(a)};   // büyük kayıt: sıkışınca olacağı boyutla sayılır, yoksa bellek sınırına takılıp silinir
   app.history.push(entry);
-  if (rg.W * rg.H > BIG_REGION) { entry.bytes = 4e6; packLater(entry, [b, a]); }
+  if (big) packLater(entry, [b, a]);
 }
 // Büyük kaydı kullanıcı çizmezken sıkıştır; bitene dek kopya kullanılabilir kalır
 function packLater(entry, parts) {
