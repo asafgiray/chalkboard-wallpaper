@@ -107,6 +107,7 @@ def package(version):
     return out
 v1, v2 = package("4.2.0.0"), package("4.2.1.0")
 ok("M1 paket üretildi ve imzalandı", rc == 0 and v1.exists() and v2.exists(), thumb)
+shutil.copy(v1, ROOT / "build" / "store-signed-test.msix")                # App Certification Kit adımı için (test sertifikalı)
 
 # ---- 2. Önce GitHub sürümü kurulu ve çalışıyor (tahtası var) ----
 build_app.build()
@@ -160,6 +161,13 @@ ok("M12b dosya geçerli bir Lively paketi", wait(lambda: (docs / "ChalkboardWall
 
 # ---- 4. Pencere kapanınca, yeniden açılınca ----
 ok("M13 pencere kapanınca yardımcı çalışmaya devam ediyor", close(win) and not time.sleep(2) and alive())
+# Tahta Lively'ye yeniden eklenince başka bir adresle gelir; düğmeye basıldıktan sonra (pencere kapalıyken bile) eşleşebilmeli
+req("/ping", None, O)                                              # eski kopya hâlâ açık: kendini yeniden yazar
+NEW = "https://yeniden.localhost"; tok = wait(lambda: pair(NEW), 15)
+ok("M13b yeniden eklenen tahta eşleşiyor, eski kopya artık reddediliyor", len(tok or "") == 64 and req("/pair", b"", O)[0] == 403, tok)
+O = NEW; st, b = req(f"/board/{BID}", None, O, tok or "")
+ok("M13c yeniden eklenen kopya tahtaları görüyor", st == 200 and b"Yeni tahta" in b, (st, b[:100]))
+time.sleep(1.5); ok("M13d düğmeye basılmadan başka adres eşleşemiyor", pair("https://yabanci.localhost") == "")
 launch(); win = wait(guide, 30)
 ok("M14 yeniden açınca pencere geliyor, ikinci yardımcı başlamıyor", win and seen("connected and ready", "her şey hazır") and log().count("Başladı") == 1, (win, log()[-500:]))
 if win: close(win)
@@ -171,7 +179,10 @@ ok("M15 Windows ile başlama açık (2 = etkin)", state == 2, state)
 
 # ---- 5. Güncelleme ve kaldırma ----
 rc, out = ps(f"Add-AppxPackage -Path '{v2}' -ForceApplicationShutdown; (Get-AppxPackage -Name '{IDENT['name']}').Version")
+(DATA.parent / "wallpaper-given.txt").write_text("eski")               # bir önceki sürümde verilen duvar kâğıdı
 launch(); win = wait(guide, 30); wait(alive, 20); tok = pair(O)
+ok("M15b güncellemeden sonra pencere yeni duvar kâğıdını haber veriyor", seen("new version of the wallpaper", "yeni sürümü var"), win and [t for t, _, _ in texts(win)])
+if win: shot(win, "guncelleme"); ok("M15c yazılar sığıyor", not fits(win), fits(win))
 st, b = req(f"/board/{BID}", None, O, tok)
 ok("M16 güncellemeden sonra tahtalar duruyor", rc == 0 and "4.2.1.0" in out and st == 200 and b"Yeni tahta" in b, (rc, out[-400:], st, b[:100]))
 rc, out = ps(f"Get-AppxPackage -Name '{IDENT['name']}' | Remove-AppxPackage")

@@ -27,6 +27,22 @@ jobs:
       - name: Build, install, use, update, remove
         run: python tests/store_smoke.py
         env: { PYTHONUTF8: '1', CHALKBOARD_SHOT_LOG: '1' }
+      # Microsoft'un Store denetim aracı. Bilgi verir; aracın kendisi CI'da çalışmazsa işi kırmaz.
+      - name: Windows App Certification Kit
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (-not (Test-Path $kit)) { Write-Host "WACK YOK"; exit 0 }
+          $report = "$env:RUNNER_TEMP\wack.xml"
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath "$PWD\build\store-signed-test.msix" -reportoutputpath $report | Select-Object -Last 15
+          if (-not (Test-Path $report)) { Write-Host "WACK RAPOR YOK"; exit 1 }
+          [xml]$x = Get-Content $report
+          Write-Host "WACK GENEL: $($x.REPORT.OVERALL_RESULT)"
+          $x.SelectNodes("//TEST") | ForEach-Object { Write-Host "WACK [$($_.RESULT.InnerText)] $($_.NAME) (optional=$($_.OPTIONAL))"; $_.SelectNodes("MESSAGES/MESSAGE") | ForEach-Object { Write-Host "    $($_.TEXT)" } }
       - name: Unsigned package for the Store
         run: python tools/build_store.py
         env: { PYTHONUTF8: '1' }

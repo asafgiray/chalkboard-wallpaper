@@ -46,6 +46,43 @@ namespace Chalkboard
         internal static bool Paired { get { try { return PinFile != null && GetPin().Length > 0; } catch { return false; } } }
         internal static string DocsDir() { return GetDocsDir(); }
 
+        // ---- Tahtayı Lively'ye yeniden ekleme ----
+        // Lively sayfa adresini duvar kâğıdının klasöründen üretir: yeniden eklenen kopya başka bir adresle gelir ve
+        // yardımcı onu reddeder. Kullanıcı pencereden dosyayı istediğinde eski eşleşme 15 dakika boyunca bırakılır;
+        // eski kopya hâlâ açıksa kendini yeniden yazar, kapanınca ilk bağlanan yeni kopya eşleşir.
+        static volatile string releasing; static DateTime releaseUntil; static Thread releaser;
+        internal static void ReleasePairing()
+        {
+            lock (Gate) { releasing = PinFile == null ? "" : GetPin(); releaseUntil = DateTime.UtcNow.AddMinutes(15); }
+            if (string.IsNullOrEmpty(releasing) || releaser != null && releaser.IsAlive) return;
+            // Pencere hemen kapatılsa da sürsün diye ayrı iş parçacığı (pencere, yardımcıdan ayrı bir süreçte olabilir)
+            releaser = new Thread(() => { while (!Quit && releasing != null) { ReleaseTick(); Thread.Sleep(500); } }) { IsBackground = false };
+            releaser.Start();
+        }
+        static void ReleaseTick()
+        {
+            try
+            {
+                lock (Gate)
+                {
+                    string pin = GetPin();
+                    if (DateTime.UtcNow > releaseUntil || (pin.Length > 0 && pin != releasing)) { releasing = null; return; }
+                    if (pin.Length > 0) File.Delete(PinFile);
+                }
+            }
+            catch (IOException) { }                                   // o anda okunuyor: biraz sonra yine denenir
+        }
+
+        // Kullanıcıya en son verilen duvar kâğıdı paketteki ile aynı mı? (Store güncellemesi Lively'deki kopyayı değiştirmez)
+        internal static string PackagedZip { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ChalkboardWallpaper.zip"); } }
+        static string GivenFile { get { return Path.Combine(Root, "wallpaper-given.txt"); } }
+        static string ZipHash() { using (var h = System.Security.Cryptography.SHA256.Create()) return Hex(h.ComputeHash(File.ReadAllBytes(PackagedZip)), 32); }
+        internal static void RememberGiven() { try { if (Root != null) File.WriteAllText(GivenFile, ZipHash()); } catch { } }
+        internal static bool WallpaperOutdated()
+        {
+            try { return Root != null && File.Exists(GivenFile) && File.ReadAllText(GivenFile).Trim() != ZipHash(); } catch { return false; }
+        }
+
         static bool PortBusy()
         {
             try { using (var c = new TcpClient()) { var r = c.BeginConnect("127.0.0.1", Port, null, null); return r.AsyncWaitHandle.WaitOne(500) && c.Connected; } }
@@ -205,10 +242,12 @@ namespace Chalkboard
             body.Controls.Add(b); return b;
         }
 
-        string last;
+        string last; bool outdated, checkedZip;
         void Update2()
         {
-            string st = Helper.StoreState, key = st + Helper.Paired;
+            string st = Helper.StoreState;
+            if (st == "running" && !checkedZip) { checkedZip = true; outdated = Helper.WallpaperOutdated(); }
+            string key = st + Helper.Paired + outdated;
             if (key == last) return;
             last = key;
             bool old = st == "old";
@@ -216,6 +255,7 @@ namespace Chalkboard
             foreach (var c in steps) c.Visible = !old;
             if (old) Set(L("Önce eski sürümü kaldırın", "Remove the old version first"), Color.FromArgb(160, 80, 0));
             else if (st == "failed") Set(L("Yardımcı başlatılamadı. Bilgisayarı yeniden başlatıp tekrar deneyin.", "The helper could not start. Restart the computer and try again."), Color.FromArgb(180, 30, 30));
+            else if (outdated) Set(L("Duvar kâğıdının yeni sürümü var. 2. adımı yineleyin, sonra eski kopyayı Lively'den silin.", "There is a new version of the wallpaper. Repeat step 2, then delete the old copy in Lively."), Color.FromArgb(160, 80, 0));
             else if (Helper.Paired) Set(L("Tahta bağlı, her şey hazır", "The board is connected and ready"), Color.FromArgb(20, 120, 60));
             else Set(L("Üç adımda hazır", "Ready in three steps"), Color.Black);
         }
@@ -227,10 +267,11 @@ namespace Chalkboard
             using (Process.Start(psi)) { }
         }
         // Dosya, paketin içinden (salt okunur, gizli klasör) kullanıcının Belgeler\Chalkboard klasörüne konur
-        static void ShowFile()
+        void ShowFile()
         {
             string dir = Helper.DocsDir();
-            File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ChalkboardWallpaper.zip"), Path.Combine(dir, "ChalkboardWallpaper.zip"), true);
+            File.Copy(Helper.PackagedZip, Path.Combine(dir, "ChalkboardWallpaper.zip"), true);
+            Helper.RememberGiven(); outdated = false; Helper.ReleasePairing(); Update2();
             Open(dir);
         }
     }
