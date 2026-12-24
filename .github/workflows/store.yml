@@ -1,0 +1,37 @@
+# Microsoft Store paketini (MSIX) üretir ve gerçek Windows'ta kurup dener. Yayımlamaz; Store'a yükleme elle yapılır.
+name: Store package
+
+on:
+  push:
+    paths: ['store/**', 'app/**', 'wallpaper/**', 'tools/build_store.py', 'tests/store_smoke.py', '.github/workflows/store.yml']
+  workflow_dispatch:
+
+permissions: read-all
+
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  msix:
+    name: Windows - MSIX end to end
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Build, install, use, update, remove
+        run: python tests/store_smoke.py
+        env: { PYTHONUTF8: '1', CHALKBOARD_SHOT_LOG: '1' }
+      - name: Unsigned package for the Store
+        run: python tools/build_store.py
+        env: { PYTHONUTF8: '1' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-package
+          path: build/ChalkboardWallpaper-Store.msix
+          retention-days: 14
