@@ -42,6 +42,17 @@ This is a .NET Framework desktop app packaged as MSIX, so it needs runFullTrust 
 
 The window then says "The board is connected and ready". No account is needed.
 
+## Screenshots / Ekran görüntüleri
+
+1920x1080 PNG, her dil için dört tane (Store en az bir tane ister): 1-notes, 2-calendar, 3-desktop, 4-cork.
+
+| | English | Türkçe |
+|---|---|---|
+| 1 | Notes, lists and chalk drawings on your desktop | Masaüstünüzde notlar, listeler ve tebeşir çizimleri |
+| 2 | Calendar, clock and to-do lists | Takvim, saat ve yapılacaklar listesi |
+| 3 | Your desktop files on the board | Masaüstü dosyalarınız tahtada |
+| 4 | Frames and a cork board theme | Çerçeveler ve mantar pano teması |
+
 ## Links
 
 - Privacy policy: https://github.com/asafgiray/chalkboard-wallpaper/blob/main/PRIVACY.md (main dalına alındıktan sonra açılır)
@@ -51,3 +62,6 @@ The window then says "The board is connected and ready". No account is needed.
 ## Yüklemeden önce
 
 Partner Center'da ad ayrıldıktan sonra "Product identity" sayfasındaki `Package/Identity/Name`, `Publisher` ve `PublisherDisplayName` değerleri `store/identity.json` dosyasına yazılır; paket yeniden üretilir.
+
+Store sürümündeki duvar kâğıdı `wallpaper/` ile aynıdır; yalnız "Setup.exe" geçen yazılar paketlenirken değişir (`tools/build_store.py`, TEXTS).
+App Certification Kit sonucu CI'daki "Store package" işinde yazılır. "Blocked executables" (isteğe bağlı) yardımcının Dosya Gezgini'ni açmasından gelir.
