@@ -189,7 +189,7 @@ namespace Chalkboard
 
             var foot = Para(L("Pencereyi kapatabilirsiniz; yardımcı arka planda çalışır. Uygulamayı kaldırırsanız tahtalar da silinir, önce tahtanın menüsünden yedek alın.",
                               "You can close this window; the helper keeps running. Removing the app also deletes your boards, so save a backup from the board's menu first."));
-            foot.ForeColor = Color.FromArgb(80, 80, 80); foot.Margin = new Padding(0, 14, 0, 0);
+            foot.ForeColor = Color.FromArgb(80, 80, 80); foot.Margin = new Padding(0, 14, 0, 0); steps.Add(foot);
 
             timer.Interval = 1000; timer.Tick += (s, e) => Update2(); timer.Start();
             Update2();

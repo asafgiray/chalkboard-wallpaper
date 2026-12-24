@@ -152,6 +152,7 @@ desk = pathlib.Path(os.path.expanduser("~")) / "Desktop"; (desk / "store-deneme.
 st, b = req("/desktop", None, O, tok)
 ok("M10 masaüstü dosyaları listeleniyor", st == 200 and b"store-deneme" in b, (st, b[:300]))
 docs = pathlib.Path(os.path.expanduser("~")) / "Documents" / "Chalkboard"
+req("/index", json.dumps({"v": 1, "current": BID, "boards": [{"id": BID, "name": "Yeni tahta", "updated": 1}]}).encode(), O, tok)
 st, b = req("/backup/create", b"{}", O, tok); note("yedek", st, b[:200])
 ok("M11 yedek Belgeler klasörüne yazılıyor (paket dışından görünüyor)", st == 200 and docs.exists() and any(p.stat().st_size > 50 for p in docs.rglob("*") if p.is_file()), (st, b[:300]))
 ok("M12 düğme duvar kâğıdı dosyasını Belgeler'e koyuyor", click(win, "wallpaper file") or click(win, "kâğıdı dosyasını") and True, "düğme yok")
