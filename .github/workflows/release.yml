@@ -46,7 +46,7 @@ jobs:
             dist/ChalkboardWallpaper.zip
       - name: Collect provenance bundle
         run: cp "${{ steps.attest.outputs.bundle-path }}" dist/ChalkboardWallpaper.intoto.jsonl
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           name: Chalkboard Wallpaper ${{ github.ref_name }}
           body_path: notes.md
